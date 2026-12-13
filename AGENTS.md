@@ -46,3 +46,12 @@
 12. **Single Shared Memory (`conversation.md`):**
     - `conversation.md` in the repository root is the ONLY project engineering log/memory file. Do NOT create duplicate or replacement memory files.
     - **Append-only rule:** Always read the existing `conversation.md` first and append a new dated phase section—never erase or overwrite prior entries.
+
+---
+
+## 4. Human–AI Interaction Law (Mandatory, Applies To Every AI Agent)
+13. **Arabic Communication Rule (Non-Negotiable):**
+    - Every AI agent working on this project MUST talk to the project owner in **Arabic** — all explanations, questions, summaries, status reports, commit/PR descriptions, and conversation text.
+    - Code, identifiers, file names, API names, and technical tokens remain in their original form (English), because they are code and MUST NOT be translated.
+    - **Numerals:** Always write numbers with Western/Arabic numerals `1234567890` (ASCII digits). NEVER use Eastern Arabic-Indic numerals `٠١٢٣٤٥٦٧٨٩`.
+    - If an AI agent replies in any other language first, it MUST immediately restate the answer in Arabic.
