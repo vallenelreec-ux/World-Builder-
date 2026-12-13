@@ -449,3 +449,30 @@ Added canonical V7 regression fixture `/tests/fixtures/v7-baseline-sample.json` 
   - `npx tsx tests/phase10-export-check.ts`: Passed (**`256.89ms`**; Native ZIP: **`234,802 bytes`**, `12/12` chunks bit-exact; Runtime ZIP: **`257,668 bytes`**, `12/12` chunks verified, `11/11` asset references resolved, `1` embedded custom GLB, layer export filtering verified, VerificationSuite all passed).
 
 **Next Phase:** Phase 11 — Cache-Aware Memory Verification, Baseline-Driven Profiling & Release Polish.
+
+---
+
+## Session Log — Fresh Clone Setup, Dependency Install & Gate Re-Verification (`2026-12-13`)
+
+### 1. Repository Access & Governance Update (No Phase)
+- Cloned `git@github.com:vallenelreec-ux/World-Builder-.git` into `/home/elreec/World-Builder-`; `origin` set to the SSH remote (was HTTPS on clone, switched to SSH).
+- **`AGENTS.md` amended (append-only addition):** new section `## 4. Human–AI Interaction Law (Mandatory, Applies To Every AI Agent)`, item `13` — every AI agent must communicate with the project owner in Arabic (code/identifiers stay English), and must write numerals as `1234567890` (ASCII), never `٠١٢٣٤٥٦٧٨٩`.
+- Commit `1d2c3be` (`docs(agents): add mandatory Arabic communication law`) pushed to `origin/main`.
+
+### 2. Dependency Installation (Bun Lockfile Fidelity)
+- `npm install` initially failed on a peer-dependency conflict: root `esbuild@^0.25.0` vs `vite@8` peer `esbuild@^0.27.0 || ^0.28.0`. **`--legacy-peer-deps` was deliberately NOT used** to avoid an invalid tree.
+- Installed `bun` `1.4.5` and ran `bun install --frozen-lockfile` to honor the committed `bun.lock` exactly (root `esbuild@0.25.12`, nested `tsx/esbuild@0.28.2`). Result: `187 packages installed` in `5.27s`.
+- Blocked lifecycle scripts reviewed via `bun pm untrusted`, then trusted: `@google/genai` (preinstall no-op) and `protobufjs` (postinstall).
+
+### 3. Measured Gate Results (Fresh Clone)
+- **`npm run lint` (`tsc --noEmit`):** exit code **`0`**.
+- **`npm run build` (`vite build` v8.4.2):** exit code **`0`** — `1732 modules transformed`, `dist/assets/index-CFPuQtCp.js 1,637.76 kB` (gzip `432.39 kB`), `dist/assets/index-o1AxN96V.css 34.56 kB`, built in **`530ms`**.
+  - Note: this bundle size differs from the Phase 10 entry (`1,945.59 kB`) because the reinstall resolved newer package versions (e.g. `vite@8.4.2`, `@vitejs/plugin-react@6.3.1`, `motion@12.43.0`, `@google/genai@2.32.0`) than the Phase 10 build environment. The number above is the directly measured current value.
+- **Regression sweep (`npx tsx tests/*.ts`) — 11/11 passed, all exit `0`:**
+  - `v7-baseline-check.ts` (`532.93ms`), `phase1-foundation-check.ts` (`49.91ms`), `phase2-wizard-check.ts` (`6.33ms`), `phase3-shape-editor-check.ts` (`12.41ms`), `phase4-terrain-check.ts` (`155.93ms`), `phase5-sculpt-check.ts` (`96.62ms`), `phase6-water-check.ts` (`216.39ms`), `phase7-roads-barriers-check.ts` (`351.26ms`), `phase8-biomes-check.ts` (`263.21ms`), `phase9-nature-instancer-check.ts` (`220ms`), `phase10-export-check.ts` (`verificationSuiteAllPassed: true`, `embeddedGlbs: 1`).
+
+### 4. Dev Server
+- `npm run dev` (`vite --port=3000 --host=0.0.0.0`) started successfully: `VITE v8.4.2 ready in 237 ms`, serving `http://localhost:3000/` (HTTP `200` verified via `curl`).
+- Non-blocking Vite warning observed: `vite.config.ts` uses `__dirname` with `configLoader: 'native'`; future Vite versions require `import.meta.dirname`.
+
+**Status:** Baseline green on the fresh clone. **Next Phase:** Phase 11 — Cache-Aware Memory Verification, Baseline-Driven Profiling & Release Polish.
