@@ -17,6 +17,17 @@ import {
 import { GENERATOR_REGISTRY } from '../studios/plantGenerator';
 import type { BuildOptions, VerificationItem, VerificationReport } from '../types/lab';
 import type { WorldProject } from '../types/world';
+import {
+  evaluatePerformanceBudgets,
+  formatMetricValue,
+  type PerformanceBudgetResult,
+} from './PerformanceBudget';
+import {
+  runMemoryLifecycle,
+  type MemoryLifecycleProgress,
+  type MemoryLifecycleReport,
+} from './MemoryLifecycleAuditor';
+import type { WorldLifecycleHarness } from './WorldLifecycleHarness';
 
 function geometryFingerprint(group: THREE.Group): { vertices: number; triangles: number; checksum: number } {
   let vertices = 0;
@@ -147,6 +158,143 @@ export async function runVerificationSuite(params: {
     ranAt: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' }),
     allPassed: items.every((i) => i.passed),
     items,
+  };
+}
+
+export interface CacheAwareMemoryVerificationResult {
+  report: VerificationReport;
+  lifecycle: MemoryLifecycleReport;
+  budgets: {
+    results: PerformanceBudgetResult[];
+    missing: string[];
+    /** Budgets intentionally not applicable to the current project content. */
+    skipped: string[];
+    passed: boolean;
+  };
+  measurements: Record<string, number>;
+}
+
+/**
+ * Phase 11 gate: runs the 3-stage cache-aware memory lifecycle over a sample world harness
+ * and scores the measured timings / draw calls / live memory against the Phase 0-derived
+ * budgets. Supports `AbortSignal` cancellation and per-cycle progress callbacks.
+ */
+export async function runCacheAwareMemoryVerification(params: {
+  harness: WorldLifecycleHarness;
+  cycles?: number;
+  signal?: AbortSignal;
+  onProgress?: (progress: MemoryLifecycleProgress) => void;
+}): Promise<CacheAwareMemoryVerificationResult> {
+  const { harness, cycles = 20, signal, onProgress } = params;
+  const items: VerificationItem[] = [];
+
+  let coldBuildMs = 0;
+  const lifecycle = await runMemoryLifecycle({
+    probe: harness.getProbe(),
+    warmup: () => {
+      harness.build();
+      if (coldBuildMs === 0) coldBuildMs = harness.getMeasurements().worldBuildMs;
+    },
+    churn: (cycle) => harness.churn(cycle),
+    clear: () => harness.clear(),
+    teardown: () => harness.teardown(),
+    cycles,
+    signal,
+    onProgress,
+  });
+
+  for (const stage of lifecycle.stages) {
+    items.push({
+      id: `memory-${stage.id}`,
+      label: stage.label,
+      passed: stage.passed,
+      summary: `${stage.summary} (${stage.durationMs} ms)`,
+    });
+  }
+
+  const harnessMeasurements = harness.getMeasurements();
+  const cycleMax = lifecycle.cycleDurationsMs.length
+    ? Math.max(...lifecycle.cycleDurationsMs)
+    : 0;
+
+  const measurements: Record<string, number> = {
+    'single-chunk-rebuild': harnessMeasurements.singleChunkRebuildMs,
+    'world-build': coldBuildMs,
+    'churn-cycle': cycleMax,
+    'dense-world-draw-calls': harnessMeasurements.batchedDrawCalls,
+    'geometry-bytes': lifecycle.peak.geometryBytes,
+    'texture-bytes': lifecycle.peak.textureBytes,
+    'mobile-memory-ceiling': lifecycle.peak.geometryBytes + lifecycle.peak.textureBytes,
+  };
+
+  // An empty project has no placements to batch: the draw-call budget is not applicable
+  // rather than failed, and it must not be reported as an unmeasured regression.
+  const skippedBudgets: string[] = [];
+  if (harnessMeasurements.placements === 0) {
+    skippedBudgets.push('dense-world-draw-calls');
+    delete measurements['dense-world-draw-calls'];
+  }
+
+  const budgets = evaluatePerformanceBudgets(measurements);
+
+  const hasPlacements = harnessMeasurements.placements > 0;
+  items.push({
+    id: 'instancer-invariants',
+    label: 'ChunkInstancer Invariant Sweep (20 cycles)',
+    passed:
+      harnessMeasurements.invariantViolations === 0 &&
+      (!hasPlacements || harnessMeasurements.batchedDrawCalls < harnessMeasurements.estimatedSingleDrawCalls),
+    summary: hasPlacements
+      ? `${harnessMeasurements.batchedDrawCalls} batched draw calls vs ${harnessMeasurements.estimatedSingleDrawCalls} per-placement · ${harnessMeasurements.invariantViolations} invariant violations`
+      : `No placements in the active project · ${harnessMeasurements.invariantViolations} invariant violations`,
+  });
+
+  for (const budget of budgets.results) {
+    const headroom = budget.headroomRatio >= 1 ? `${budget.headroomRatio.toFixed(2)}× headroom` : 'over budget';
+    items.push({
+      id: `budget-${budget.id}`,
+      label: `Budget · ${budget.label}`,
+      passed: budget.passed,
+      summary: `${formatMetricValue(budget.metric, budget.measured)} / ${formatMetricValue(
+        budget.metric,
+        budget.budget,
+      )} · ${headroom}`,
+    });
+  }
+
+  for (const id of skippedBudgets) {
+    items.push({
+      id: `budget-${id}`,
+      label: `Budget · ${id}`,
+      passed: true,
+      summary: 'Skipped: no placements in the active project',
+    });
+  }
+
+  const unexplainedMissing = budgets.missing.filter((id) => !skippedBudgets.includes(id));
+  if (unexplainedMissing.length > 0) {
+    items.push({
+      id: 'budget-coverage',
+      label: 'Performance Budget Coverage',
+      passed: false,
+      summary: `Not measured: ${unexplainedMissing.join(', ')}${lifecycle.aborted ? ' (run cancelled)' : ''}`,
+    });
+  }
+
+  return {
+    report: {
+      ranAt: lifecycle.ranAt,
+      allPassed: !lifecycle.aborted && items.every((item) => item.passed),
+      items,
+    },
+    lifecycle,
+    budgets: {
+      ...budgets,
+      missing: unexplainedMissing,
+      skipped: skippedBudgets,
+      passed: unexplainedMissing.length === 0 && budgets.results.every((item) => item.passed),
+    },
+    measurements,
   };
 }
 

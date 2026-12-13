@@ -476,3 +476,55 @@ Added canonical V7 regression fixture `/tests/fixtures/v7-baseline-sample.json` 
 - Non-blocking Vite warning observed: `vite.config.ts` uses `__dirname` with `configLoader: 'native'`; future Vite versions require `import.meta.dirname`.
 
 **Status:** Baseline green on the fresh clone. **Next Phase:** Phase 11 — Cache-Aware Memory Verification, Baseline-Driven Profiling & Release Polish.
+
+---
+
+## Phase 11 — Cache-Aware Memory Verification, Baseline-Driven Profiling & Release Polish (`2026-12-13`)
+
+### 1. Implemented Architecture & Files
+- **`src/engine/MemoryLifecycleAuditor.ts` (new):** Renderer-agnostic 3-stage lifecycle engine.
+  - `createSceneResourceProbe(roots)`: counts unique live `BufferGeometry` / `Material` / `Texture` references reachable from scene roots, plus exact geometry byte size (attribute + index arrays) and decoded RGBA texture bytes. Works identically in Node and the browser, with no prototype patching.
+  - `createRendererResourceProbe(renderer)`: reads authoritative GPU counters from `renderer.info.memory`.
+  - `runMemoryLifecycle({ warmup, churn, clear, teardown, cycles, signal, onProgress, tolerance })`: **Stage 1** warm-up + post-clear baseline + peak snapshot; **Stage 2** `20` cycles comparing both settled and peak snapshots against the warm-up reference; **Stage 3** full teardown that must reach `0`. Supports `AbortSignal` (returns `aborted: true` with the completed portion, never throws) and a per-cycle progress callback.
+- **`src/engine/PerformanceBudget.ts` (new):** `PHASE11_PERFORMANCE_BUDGETS` — seven ceilings, each with the recorded reference measurement and an explicit derivation (Phase 4 `3.66 ms` single-chunk build; Phase 0 `IslandBuilder 171.54 ms` + `IslandInfrastructure cold sync 215.21 ms`; Phase 9 `64` batched draw calls for `1,500` assets; chunk-grid geometry math). `PENDING_LIVE_PROFILING_METRICS` keeps browser/Android FPS and GPU counters explicitly marked as not yet sampled. `evaluatePerformanceBudgets()` never lets a partial run look green.
+- **`src/engine/WorldLifecycleHarness.ts` (new):** Deterministic sample world over the real production managers — `HeightField` + river/lake carving, `TerrainChunkManager` (terrain, water, ground textures), `IslandInfrastructure` (V7 roads/barriers, file untouched), `ChunkInstancer` (placements). `churn(cycle)` sculpts a deterministic bump and rebuilds only dirty chunks, detaches/reattaches live edits, performs swap-remove + undo re-add, and adds/removes a draft road with cache invalidation. `clear()` disposes per-cycle managers; `teardown()` also releases the shared `ResourceManager` pools.
+- **`src/core/ResourceManager.ts` (extended, additive):** `getInventory(): ResourceInventory` and `disposeAll(): ResourceInventory` now report released shared geometries/materials/textures so teardown can be asserted against `0`.
+- **`src/engine/VerificationSuite.ts` (extended):** `runCacheAwareMemoryVerification({ harness, cycles, signal, onProgress })` composes the lifecycle auditor + budget evaluator into a `VerificationReport` (stage items, instancer invariant sweep, per-budget items, coverage item). Empty projects skip the draw-call budget as *not applicable* instead of failing it.
+- **`src/components/world/WorldExportDialog.tsx`, `src/App.tsx` (wired):** New section **“5. Cache-Aware Memory & Performance (20 cycles)”** with Run/Cancel buttons, live phase/cycle progress bar, stage results, peak/settled deltas, teardown counters and the budget table. `App.handleRunWorldMemoryDiagnostics` builds a harness from the active project with real canvas textures and always tears it down in `finally`.
+- **`src/types/lab.ts`:** `VerificationItem.id` widened to `string` so Phase 11 items can report stage/budget ids without lying about the union.
+- **`tests/phase11-memory-perf-check.ts` (new)** + **`tests/support/headlessCanvas.ts` (new):** Automated Phase 11 gate — dense `320×320` / `25`-chunk world with `1,500` nature placements, `1` cobble road and `1` closed stone barrier.
+- **Deviation from the roadmap's affected-file list (documented):** `LabViewportController.ts`, `TerrainChunkManager.ts` and `ChunkInstancer.ts` were **not modified**. The audit runs against an isolated deterministic harness instead of mutating the live viewport, which keeps the test reproducible and avoids destabilising the 2,752-line controller. No protected file was touched.
+
+### 2. Measured Verification & Gate Results
+- **Protected File Check (`src/engine/IslandInfrastructure.ts`):** Untouched (SHA-256 `2051ccc5cdaa67ae8b03804f6ac8ef59e4a276e2c3a555526a1ab6b737bb6735`, identical to Phase 0/9/10).
+- **`npm run lint` (`tsc --noEmit`):** Exit code **`0`**.
+- **`npm run build` (`vite build` v8.4.2):** Exit code **`0`** (`1732 modules transformed`, `dist/assets/index-BFYaJ56h.js 1,654.81 kB` (gzip `437.87 kB`), `dist/assets/index-DuGOYgvl.css 34.87 kB`, built in **`756ms`**).
+- **Regression sweep (`npx tsx tests/*.ts`) — 12/12 passed, all exit `0`** (`v7-baseline`, `phase1` → `phase11`, each individually re-run).
+- **Phase 11 headless lifecycle (`npx tsx tests/phase11-memory-perf-check.ts`, dense 1,500-placement world):**
+  - Stage 1 warm-up: **`282 ms`**; baseline after clear: `0` geos / `0` mats / `0` tex.
+  - Stage 2: **`20` cycles** in **`4,235 ms`** (avg **`211.8 ms`** per cycle) — settled drift `Δgeos 0`, `Δmats 0`, `Δtex 0`, `ΔgeoMem 0 B`, `ΔtexMem 0 B`; peak drift `0` on every counter.
+  - Stage 3 teardown: **`0 ms`**, final **`0` geos / `0` mats / `0` tex**.
+  - Peak live world: `34` geometries, `10` materials, `2` textures, `94` meshes, `1,500` instances, **`6,739,208 B` (6.43 MiB)** geometry + **`1,048,576 B` (1.00 MiB)** texture.
+  - `ChunkInstancer`: **`64` batched draw calls** vs **`3,000`** per-placement, **`0`** invariant violations after 20 cycles.
+  - `AbortSignal`: cancelled during churn cycle `2` → `aborted: true`, `passed: false`, `1` completed cycle, no exception.
+- **Budget results (headless dense world):** `single-chunk-rebuild` **`5.47 ms` / `16 ms`** (2.93×) · `world-build` **`298 ms` / `3,000 ms`** (10.07×) · `churn-cycle` **`265 ms` / `1,500 ms`** (5.66×) · `dense-world-draw-calls` **`64` / `256`** (4×) · `geometry-bytes` **`6.43 MiB` / `12 MiB`** (1.87×) · `texture-bytes` **`1.00 MiB` / `16 MiB`** (16×) · `mobile-memory-ceiling` **`7.43 MiB` / `64 MiB`** (8.62×). All **PASS**.
+- **Live browser run (PC, Chromium via the in-app browser, `http://localhost:3000`, World mode, default 2-island project, real canvas textures):** dialog reported **MEMORY & PERFORMANCE PASSED** — Stage 1 `134 ms`, Stage 2 `20` cycles in `2,582 ms` (avg `129.2 ms`) with `Δ0` drift, Stage 3 `1 ms` ending `0/0/0`; peak `17` geos / `3` mats / `3` tex (**`3.81 MiB`** geometry, **`3.00 MiB`** textures); chunk rebuild **`2.93 ms`** (5.47×), cold build **`130 ms`**, churn cycle **`147 ms`**; draw-call budget correctly reported *skipped (no placements in the active project)*. Browser console: **0 errors**.
+- **Live browser frame timing (direct `requestAnimationFrame` sampling in the same session):** `180` frames over `3.03 s` → **`59.3` avg FPS**, `p95` frame **`16.8 ms`**, worst frame **`33.4 ms`**.
+- **[PENDING LIVE PROFILING]:** Android device FPS/GPU counters and `renderer.info.memory` GPU-side counts were **not** measured in this phase (the harness is not rendered by the live renderer, so the scene probe is the source of truth here). They remain explicitly listed in `PENDING_LIVE_PROFILING_METRICS`; no figure is claimed for them.
+
+### 3. Island World Studio Standalone Definition of Done
+| Requirement | Status | Evidence |
+|---|---|---|
+| Custom world dimensions | PASS | `phase2-wizard-check.ts` |
+| Multiple 2D islands | PASS | `phase3-shape-editor-check.ts` |
+| Sculptable terrain + protection guards | PASS | `phase4` / `phase5` |
+| Rivers & lakes | PASS | `phase6-water-check.ts` |
+| V7 roads & barriers (protected file intact) | PASS | `phase7` + SHA-256 check |
+| Biomes & surface blending | PASS | `phase8-biomes-check.ts` |
+| Nature & buildings (`ChunkInstancer`) | PASS | `phase9` (`64` vs `3,000` draw calls) |
+| Save & reopen | PASS | `phase1` + `phase9` storage rebuild |
+| `Native` + `Generic Runtime` export | PASS | `phase10-export-check.ts` |
+| Cache-aware memory + baseline budgets | PASS | `phase11-memory-perf-check.ts` |
+| Standalone boundary (zero Shattered World coupling) | PASS | Phase 10 decoupling checks + `SHATTERED-WORLD-IMPORT-CONTRACT.md` |
+
+**Phase 11 complete.** All roadmap phases `0` → `11` are now implemented and verified. Remaining work is optional release polish (Android on-device profiling, chunk code-splitting to address the `>500 kB` Vite chunk warning, and `__dirname` → `import.meta.dirname` in `vite.config.ts`).

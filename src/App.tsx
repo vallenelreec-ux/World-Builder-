@@ -93,7 +93,10 @@ import {
   importNativeProjectFromBytesOrText,
 } from './exporters/NativeProjectExporter';
 import { exportGenericRuntimePackage } from './exporters/RuntimePackageExporter';
-import { runWorldExportVerificationSuite } from './engine/VerificationSuite';
+import { runCacheAwareMemoryVerification, runWorldExportVerificationSuite } from './engine/VerificationSuite';
+import { createWorldLifecycleHarness } from './engine/WorldLifecycleHarness';
+import type { MemoryLifecycleProgress } from './engine/MemoryLifecycleAuditor';
+import type { CacheAwareMemoryVerificationResult } from './engine/VerificationSuite';
 import type {
   AssetType,
   BarrierStyleId,
@@ -3158,6 +3161,30 @@ export default function App() {
     });
   };
 
+  const handleRunWorldMemoryDiagnostics = async (options?: {
+    onProgress?: (progress: MemoryLifecycleProgress) => void;
+    signal?: AbortSignal;
+  }): Promise<CacheAwareMemoryVerificationResult> => {
+    const store = syncWorldChunksSnapshot();
+    if (!store) {
+      throw new Error('WorldStore is unavailable.');
+    }
+    const harness = createWorldLifecycleHarness({
+      project: store.getProject(),
+      enableTextures: true,
+    });
+    try {
+      return await runCacheAwareMemoryVerification({
+        harness,
+        cycles: 20,
+        signal: options?.signal,
+        onProgress: options?.onProgress,
+      });
+    } finally {
+      harness.teardown();
+    }
+  };
+
   const handleChangeWorldResolution = (res: TerrainResolution) => {
     const store = worldStoreRef.current;
     if (!store) return;
@@ -4492,6 +4519,7 @@ export default function App() {
         onExportRuntimePackage={handleExportRuntimePackage}
         onExportGlbPreview={handleExportWorldGlbPreview}
         onVerifyExports={handleVerifyWorldExports}
+        onRunMemoryDiagnostics={handleRunWorldMemoryDiagnostics}
       />
     </div>
   );

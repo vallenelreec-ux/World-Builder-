@@ -225,7 +225,7 @@ export interface BuildMetrics {
 }
 
 export interface VerificationItem {
-  id: 'determinism' | 'memory' | 'glb' | 'native-roundtrip' | 'runtime-package';
+  id: string;
   label: string;
   passed: boolean;
   summary: string;

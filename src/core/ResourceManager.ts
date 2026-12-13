@@ -1,5 +1,16 @@
 import * as THREE from 'three';
 
+/**
+ * Live inventory of GPU-backed resources currently held by the shared pools.
+ * Used by the Phase 11 cache-aware memory lifecycle auditor.
+ */
+export interface ResourceInventory {
+  geometries: number;
+  materials: number;
+  textures: number;
+  total: number;
+}
+
 export class ResourceManager {
   private sharedTextures = new Set<THREE.Texture>();
   private sharedGeometries = new Set<THREE.BufferGeometry>();
@@ -58,14 +69,28 @@ export class ResourceManager {
   }
 
   /**
-   * Disposes all shared textures, geometries, and materials when tearing down the lab.
+   * Reports how many shared GPU resources the manager still owns.
+   * Cheap (Map/Set size), safe to call every frame or after every lifecycle stage.
    */
-  disposeAll(): void {
+  getInventory(): ResourceInventory {
+    const geometries = this.sharedGeometries.size;
+    const materials = this.sharedMaterials.size;
+    const textures = this.sharedTextures.size;
+    return { geometries, materials, textures, total: geometries + materials + textures };
+  }
+
+  /**
+   * Disposes all shared textures, geometries, and materials when tearing down the lab.
+   * Returns the inventory that was released so teardown can be verified against `0`.
+   */
+  disposeAll(): ResourceInventory {
+    const released = this.getInventory();
     this.sharedGeometries.forEach((g) => g.dispose());
     this.sharedMaterials.forEach((m) => m.dispose());
     this.sharedTextures.forEach((t) => t.dispose());
     this.sharedGeometries.clear();
     this.sharedMaterials.clear();
     this.sharedTextures.clear();
+    return released;
   }
 }

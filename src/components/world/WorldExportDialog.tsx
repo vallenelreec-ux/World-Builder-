@@ -2,6 +2,9 @@ import React, { useRef, useState } from 'react';
 import type { VerificationReport } from '../../types/lab';
 import type { WorldProject } from '../../types/world';
 import { estimateWorldMemory } from '../../world/WorldPresets';
+import type { MemoryLifecycleProgress } from '../../engine/MemoryLifecycleAuditor';
+import { formatMetricValue } from '../../engine/PerformanceBudget';
+import type { CacheAwareMemoryVerificationResult } from '../../engine/VerificationSuite';
 
 interface WorldExportDialogProps {
   isOpen: boolean;
@@ -16,6 +19,10 @@ interface WorldExportDialogProps {
   }) => Promise<void>;
   onExportGlbPreview: () => Promise<void>;
   onVerifyExports: () => Promise<VerificationReport>;
+  onRunMemoryDiagnostics: (options?: {
+    onProgress?: (progress: MemoryLifecycleProgress) => void;
+    signal?: AbortSignal;
+  }) => Promise<CacheAwareMemoryVerificationResult>;
 }
 
 const cardStyle = 'rounded-[10px] border border-[#314137] bg-[#141f18] p-3.5 space-y-2.5';
@@ -34,12 +41,16 @@ export const WorldExportDialog: React.FC<WorldExportDialogProps> = ({
   onExportRuntimePackage,
   onExportGlbPreview,
   onVerifyExports,
+  onRunMemoryDiagnostics,
 }) => {
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const [respectLayerFlags, setRespectLayerFlags] = useState(true);
   const [includeEmbeddedGlbs, setIncludeEmbeddedGlbs] = useState(true);
   const [busyAction, setBusyAction] = useState<string | null>(null);
   const [verifyReport, setVerifyReport] = useState<VerificationReport | null>(null);
+  const [memReport, setMemReport] = useState<CacheAwareMemoryVerificationResult | null>(null);
+  const [memProgress, setMemProgress] = useState<MemoryLifecycleProgress | null>(null);
+  const memAbortRef = useRef<AbortController | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
   if (!isOpen) return null;
@@ -60,6 +71,26 @@ export const WorldExportDialog: React.FC<WorldExportDialogProps> = ({
     } catch (err) {
       setErrorMsg(err instanceof Error ? err.message : 'Verification failed.');
     } finally {
+      setBusyAction(null);
+    }
+  };
+
+  const handleRunMemoryDiagnostics = async () => {
+    setErrorMsg(null);
+    setBusyAction('memory');
+    setMemProgress(null);
+    const controller = new AbortController();
+    memAbortRef.current = controller;
+    try {
+      const result = await onRunMemoryDiagnostics({
+        signal: controller.signal,
+        onProgress: (progress) => setMemProgress(progress),
+      });
+      setMemReport(result);
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : 'Memory diagnostics failed.');
+    } finally {
+      memAbortRef.current = null;
       setBusyAction(null);
     }
   };
@@ -291,6 +322,119 @@ export const WorldExportDialog: React.FC<WorldExportDialogProps> = ({
                   <span className="text-[#7ea176]">{verifyReport.ranAt}</span>
                 </div>
                 {verifyReport.items.map((item) => (
+                  <div
+                    key={item.id}
+                    className="flex flex-wrap items-center justify-between gap-2 border-t border-[#1d2922] pt-1.5"
+                  >
+                    <span className={item.passed ? 'text-[#cbe9a7]' : 'text-[#f4b0bf]'}>
+                      {item.passed ? 'PASS' : 'FAIL'} · {item.label}
+                    </span>
+                    <span className="font-mono-nums text-[11px] text-[#9eb09e]">{item.summary}</span>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+
+          {/* 5. Cache-Aware Memory & Performance (Phase 11) */}
+          <div className={cardStyle}>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="min-w-0 flex-1">
+                <div className="text-[13px] font-semibold text-[#edf4e9]">
+                  5. Cache-Aware Memory &amp; Performance (20 cycles)
+                </div>
+                <p className="mt-0.5 text-[11px] text-[#9eb09e]">
+                  Warm-up → 20 churn cycles (sculpt + instancer detach / swap-remove / undo + road
+                  re-sync) → full teardown. Compares live geometry, material and texture references
+                  and scores timings against the Phase 0-derived budgets.
+                </p>
+              </div>
+              <div className="flex gap-2">
+                <button
+                  type="button"
+                  disabled={busyAction !== null}
+                  onClick={() => {
+                    void handleRunMemoryDiagnostics();
+                  }}
+                  className={btnBase}
+                >
+                  {busyAction === 'memory' ? 'Running…' : 'Run Memory Check'}
+                </button>
+                {busyAction === 'memory' && (
+                  <button
+                    type="button"
+                    onClick={() => memAbortRef.current?.abort()}
+                    className="min-h-[42px] rounded-[8px] border border-[#964254] bg-[#36161e] px-3 py-2 text-[12.5px] font-semibold text-[#f7b7c8] hover:border-[#f28fad] cursor-pointer"
+                  >
+                    Cancel
+                  </button>
+                )}
+              </div>
+            </div>
+
+            {busyAction === 'memory' && memProgress && (
+              <div className="rounded-[8px] border border-[#27362c] bg-[#0f1712] px-2.5 py-2 text-[11.5px] text-[#9eb09e]">
+                <div className="flex items-center justify-between font-mono-nums">
+                  <span className="uppercase text-[#cbe9a7]">{memProgress.phase}</span>
+                  <span>
+                    {memProgress.cycle}/{memProgress.cycles} · {memProgress.elapsedMs} ms
+                  </span>
+                </div>
+                <div className="mt-1 h-1.5 w-full overflow-hidden rounded-full bg-[#1d2922]">
+                  <div
+                    className="h-full rounded-full bg-[#6fd0c8] transition-all"
+                    style={{
+                      width: `${Math.min(
+                        100,
+                        Math.round(
+                          ((memProgress.phase === 'teardown' ? memProgress.cycles : memProgress.cycle) /
+                            memProgress.cycles) *
+                            100,
+                        ),
+                      )}%`,
+                    }}
+                  />
+                </div>
+                <div className="mt-1 truncate">{memProgress.message}</div>
+              </div>
+            )}
+
+            {memReport && (
+              <div className="space-y-2 rounded-[8px] border border-[#27362c] bg-[#0f1712] p-2.5 text-[11.5px]">
+                <div className="flex items-center justify-between font-mono-nums">
+                  <span
+                    className={
+                      memReport.report.allPassed ? 'font-bold text-[#a8d47b]' : 'font-bold text-[#f28fad]'
+                    }
+                  >
+                    {memReport.lifecycle.aborted
+                      ? 'MEMORY CHECK CANCELLED'
+                      : memReport.report.allPassed
+                        ? 'MEMORY & PERFORMANCE PASSED'
+                        : 'MEMORY & PERFORMANCE FAILED'}
+                  </span>
+                  <span className="text-[#7ea176]">{memReport.report.ranAt}</span>
+                </div>
+
+                <div className="grid grid-cols-2 gap-1 font-mono-nums text-[11px] text-[#9eb09e] max-sm:grid-cols-1">
+                  <span>peak geos: {memReport.lifecycle.peak.geometries}</span>
+                  <span>peak textures: {memReport.lifecycle.peak.textures}</span>
+                  <span>
+                    geometry: {formatMetricValue('bytes', memReport.lifecycle.peak.geometryBytes)}
+                  </span>
+                  <span>textures: {formatMetricValue('bytes', memReport.lifecycle.peak.textureBytes)}</span>
+                  <span>
+                    teardown: {memReport.lifecycle.teardownFinal.geometries}/
+                    {memReport.lifecycle.teardownFinal.materials}/
+                    {memReport.lifecycle.teardownFinal.textures}
+                  </span>
+                  <span>
+                    cycle drift: Δ{memReport.lifecycle.maxSettledDelta.geometries} geos · Δ
+                    {memReport.lifecycle.maxSettledDelta.textures} tex
+                  </span>
+                </div>
+
+                {memReport.report.items.map((item) => (
                   <div
                     key={item.id}
                     className="flex flex-wrap items-center justify-between gap-2 border-t border-[#1d2922] pt-1.5"
