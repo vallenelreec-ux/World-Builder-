@@ -1,0 +1,6 @@
+{
+  "name": "Environment Asset Lab V6",
+  "description": "Procedural 3D nature asset generator with variations, LOD preview, forest stress test, and GLB/ZIP export.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

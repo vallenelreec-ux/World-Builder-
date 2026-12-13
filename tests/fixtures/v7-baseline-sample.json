@@ -1,0 +1,384 @@
+{
+  "format": "environment-island-layout-v7",
+  "savedAt": "2026-12-12T00:30:00.000Z",
+  "name": "V7 Canonical Regression Baseline Island",
+  "config": {
+    "seed": 4812,
+    "shape": "meadow",
+    "radius": 38,
+    "season": "summer",
+    "ground": {
+      "surface": "auto",
+      "tileSize": 5.5,
+      "normalStrength": 1.15,
+      "roughness": 0.9
+    }
+  },
+  "optimization": {
+    "qualityProfile": "balanced",
+    "foliageShadows": false,
+    "cullDistance": 95
+  },
+  "placements": [
+    {
+      "id": "v7-pl-oak-studio-1",
+      "presetId": "v7-preset-oak-studio",
+      "presetName": "Baseline Oak Studio",
+      "preset": {
+        "format": "environment-asset-recipe-v7",
+        "generatorVersion": "7.3.0",
+        "renderStrategy": "merged-branch-geometry + instanced-foliage",
+        "type": "tree",
+        "species": "oak",
+        "seed": 1101,
+        "variantSeeds": [1101, 2203, 3307],
+        "size": 1.0,
+        "density": 60,
+        "detail": 2,
+        "hueJitter": 0.15,
+        "palette": "forest",
+        "season": "summer",
+        "locks": { "size": false, "density": false, "color": false }
+      },
+      "x": -8.5,
+      "y": 1.42,
+      "z": -4.2,
+      "rotationY": 0.45,
+      "scale": 1.05
+    },
+    {
+      "id": "v7-pl-pine-1",
+      "presetId": "v7-preset-pine",
+      "presetName": "Baseline Pine",
+      "preset": {
+        "format": "environment-asset-recipe-v7",
+        "generatorVersion": "7.3.0",
+        "renderStrategy": "merged-branch-geometry + instanced-foliage",
+        "type": "tree",
+        "species": "pine",
+        "seed": 1409,
+        "variantSeeds": [1409],
+        "size": 1.1,
+        "density": 58,
+        "detail": 2,
+        "hueJitter": 0.12,
+        "palette": "forest",
+        "season": "summer",
+        "locks": { "size": false, "density": false, "color": false }
+      },
+      "x": 12.4,
+      "y": 1.56,
+      "z": -9.8,
+      "rotationY": 1.2,
+      "scale": 1.0
+    },
+    {
+      "id": "v7-pl-dead-tree-1",
+      "presetId": "v7-preset-dead-tree",
+      "presetName": "Baseline Dead Snag",
+      "preset": {
+        "format": "environment-asset-recipe-v7",
+        "generatorVersion": "7.3.0",
+        "renderStrategy": "merged-branch-geometry + instanced-foliage",
+        "type": "tree",
+        "species": "dead",
+        "seed": 1777,
+        "variantSeeds": [1777],
+        "size": 0.95,
+        "density": 48,
+        "detail": 2,
+        "hueJitter": 0.08,
+        "palette": "undead",
+        "season": "autumn",
+        "locks": { "size": false, "density": false, "color": false }
+      },
+      "x": 16.0,
+      "y": 1.12,
+      "z": 11.5,
+      "rotationY": 2.35,
+      "scale": 0.92
+    },
+    {
+      "id": "v7-pl-bush-1",
+      "presetId": "v7-preset-bush-flowering",
+      "presetName": "Baseline Flowering Bush",
+      "preset": {
+        "format": "environment-asset-recipe-v7",
+        "generatorVersion": "7.3.0",
+        "renderStrategy": "merged-branch-geometry + instanced-foliage",
+        "type": "bush",
+        "species": "generic",
+        "bushSpecies": "flowering",
+        "seed": 2105,
+        "variantSeeds": [2105],
+        "size": 1.0,
+        "density": 62,
+        "detail": 2,
+        "hueJitter": 0.14,
+        "palette": "spring",
+        "season": "summer",
+        "locks": { "size": false, "density": false, "color": false }
+      },
+      "x": -3.1,
+      "y": 1.48,
+      "z": 6.4,
+      "rotationY": 0.88,
+      "scale": 1.0
+    },
+    {
+      "id": "v7-pl-flower-1",
+      "presetId": "v7-preset-flower-daisy",
+      "presetName": "Baseline Daisy Patch",
+      "preset": {
+        "format": "environment-asset-recipe-v7",
+        "generatorVersion": "7.3.0",
+        "renderStrategy": "merged-branch-geometry + instanced-foliage",
+        "type": "flower",
+        "species": "generic",
+        "flowerSpecies": "daisy",
+        "seed": 3109,
+        "variantSeeds": [3109],
+        "size": 1.0,
+        "density": 65,
+        "detail": 2,
+        "hueJitter": 0.1,
+        "palette": "forest",
+        "season": "summer",
+        "locks": { "size": false, "density": false, "color": false }
+      },
+      "x": 3.8,
+      "y": 1.44,
+      "z": 3.5,
+      "rotationY": 1.75,
+      "scale": 1.1
+    },
+    {
+      "id": "v7-pl-grass-1",
+      "presetId": "v7-preset-grass-meadow",
+      "presetName": "Baseline Meadow Grass",
+      "preset": {
+        "format": "environment-asset-recipe-v7",
+        "generatorVersion": "7.3.0",
+        "renderStrategy": "merged-branch-geometry + instanced-foliage",
+        "type": "grass",
+        "species": "generic",
+        "grassSpecies": "meadow",
+        "seed": 4111,
+        "variantSeeds": [4111],
+        "size": 1.0,
+        "density": 70,
+        "detail": 2,
+        "hueJitter": 0.12,
+        "palette": "forest",
+        "season": "summer",
+        "locks": { "size": false, "density": false, "color": false }
+      },
+      "x": -6.2,
+      "y": 1.46,
+      "z": 4.9,
+      "rotationY": 0.25,
+      "scale": 1.0
+    },
+    {
+      "id": "v7-pl-rock-1",
+      "presetId": "v7-preset-rock-boulder",
+      "presetName": "Baseline Boulder",
+      "preset": {
+        "format": "environment-asset-recipe-v7",
+        "generatorVersion": "7.3.0",
+        "renderStrategy": "merged-branch-geometry + instanced-foliage",
+        "type": "rock",
+        "species": "generic",
+        "rockSpecies": "boulder",
+        "seed": 5119,
+        "variantSeeds": [5119],
+        "size": 1.0,
+        "density": 55,
+        "detail": 2,
+        "hueJitter": 0.08,
+        "palette": "dry",
+        "season": "summer",
+        "locks": { "size": false, "density": false, "color": false }
+      },
+      "x": 9.2,
+      "y": 1.52,
+      "z": 5.2,
+      "rotationY": 2.9,
+      "scale": 1.15
+    },
+    {
+      "id": "v7-pl-glb-1",
+      "presetId": "v7-preset-glb-ref",
+      "presetName": "Baseline Custom GLB Ref",
+      "preset": {
+        "format": "environment-asset-recipe-v7",
+        "generatorVersion": "7.3.0",
+        "renderStrategy": "external-glb-asset",
+        "type": "glb",
+        "species": "generic",
+        "customGlbId": "sample-watchtower-v7",
+        "customGlbName": "Watchtower",
+        "customGlbScale": 1.0,
+        "seed": 6001,
+        "variantSeeds": [6001],
+        "size": 1.0,
+        "density": 50,
+        "detail": 2,
+        "hueJitter": 0,
+        "palette": "forest",
+        "season": "summer",
+        "locks": { "size": false, "density": false, "color": false }
+      },
+      "x": 0.0,
+      "y": 1.45,
+      "z": -12.0,
+      "rotationY": 0.0,
+      "scale": 1.0
+    }
+  ],
+  "roads": [
+    {
+      "id": "v7-road-dirt",
+      "name": "South Dirt Trail",
+      "style": "dirt",
+      "width": 2.2,
+      "curbs": false,
+      "points": [
+        { "x": -18, "z": 12 },
+        { "x": -9, "z": 8 },
+        { "x": 0, "z": 6 },
+        { "x": 11, "z": 8 }
+      ]
+    },
+    {
+      "id": "v7-road-cobble",
+      "name": "Central Cobblestone Way",
+      "style": "cobble",
+      "width": 3.0,
+      "curbs": true,
+      "points": [
+        { "x": -20, "z": 0 },
+        { "x": -8, "z": -1 },
+        { "x": 4, "z": -2 },
+        { "x": 18, "z": -3 }
+      ]
+    },
+    {
+      "id": "v7-road-stone",
+      "name": "Tower Flagstone Approach",
+      "style": "stone",
+      "width": 2.8,
+      "curbs": true,
+      "points": [
+        { "x": 0, "z": -2 },
+        { "x": 1, "z": -8 },
+        { "x": 0, "z": -15 }
+      ]
+    },
+    {
+      "id": "v7-road-gravel",
+      "name": "East Gravel Lane",
+      "style": "gravel",
+      "width": 2.0,
+      "curbs": false,
+      "points": [
+        { "x": 6, "z": -14 },
+        { "x": 14, "z": -12 },
+        { "x": 20, "z": -6 }
+      ]
+    },
+    {
+      "id": "v7-road-boardwalk",
+      "name": "West Coast Boardwalk",
+      "style": "boardwalk",
+      "width": 2.4,
+      "curbs": true,
+      "points": [
+        { "x": -24, "z": -12 },
+        { "x": -28, "z": -4 },
+        { "x": -27, "z": 6 }
+      ]
+    }
+  ],
+  "barriers": [
+    {
+      "id": "v7-bar-wood-fence",
+      "name": "Pasture Wood Fence",
+      "style": "wood_fence",
+      "height": 1.2,
+      "spacing": 2.2,
+      "closed": false,
+      "points": [
+        { "x": -15, "z": 16 },
+        { "x": -7, "z": 15 },
+        { "x": 1, "z": 16 }
+      ]
+    },
+    {
+      "id": "v7-bar-stone-wall",
+      "name": "Courtyard Stone Wall",
+      "style": "stone_wall",
+      "height": 1.4,
+      "spacing": 2.4,
+      "closed": true,
+      "points": [
+        { "x": -5, "z": -17 },
+        { "x": 5, "z": -17 },
+        { "x": 5, "z": -9 },
+        { "x": -5, "z": -9 }
+      ]
+    },
+    {
+      "id": "v7-bar-palisade",
+      "name": "North Palisade",
+      "style": "palisade",
+      "height": 2.1,
+      "spacing": 1.8,
+      "closed": false,
+      "points": [
+        { "x": -16, "z": -22 },
+        { "x": -4, "z": -24 },
+        { "x": 10, "z": -22 }
+      ]
+    },
+    {
+      "id": "v7-bar-rope-post",
+      "name": "Harbor Rope Bollards",
+      "style": "rope_post",
+      "height": 1.1,
+      "spacing": 2.5,
+      "closed": false,
+      "points": [
+        { "x": -22, "z": 10 },
+        { "x": -20, "z": 16 },
+        { "x": -16, "z": 20 }
+      ]
+    },
+    {
+      "id": "v7-bar-hedge",
+      "name": "Garden Hedge",
+      "style": "hedge",
+      "height": 1.25,
+      "spacing": 2.0,
+      "closed": false,
+      "points": [
+        { "x": 7, "z": 2 },
+        { "x": 13, "z": 2 },
+        { "x": 15, "z": 7 }
+      ]
+    },
+    {
+      "id": "v7-bar-iron-rail",
+      "name": "Overlook Iron Rail",
+      "style": "iron_rail",
+      "height": 1.15,
+      "spacing": 2.0,
+      "closed": false,
+      "points": [
+        { "x": 18, "z": -14 },
+        { "x": 23, "z": -10 },
+        { "x": 24, "z": -2 }
+      ]
+    }
+  ]
+}
