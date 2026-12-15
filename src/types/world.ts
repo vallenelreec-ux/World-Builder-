@@ -151,7 +151,7 @@ export interface WaterDocument {
   seaLevel: number;
 }
 
-export type BiomePresetId = 'forest' | 'plains' | 'volcanic' | 'farm' | 'beach' | 'custom';
+export type BiomePresetId = 'forest' | 'plains' | 'volcanic' | 'alpine' | 'farm' | 'beach' | 'custom';
 
 export interface SurfaceRule {
   surface: GroundTextureId;

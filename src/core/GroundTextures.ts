@@ -20,6 +20,10 @@ export const GROUND_SURFACE_OPTIONS: GroundSurfaceOption[] = [
   { id: 'cobble', label: 'Cobblestone', shortLabel: 'Cobble', swatch: '#8b8a82' },
   { id: 'snow', label: 'Packed Snow', shortLabel: 'Snow', swatch: '#e7eef4' },
   { id: 'ash', label: 'Volcanic Ash', shortLabel: 'Ash', swatch: '#47464a' },
+  { id: 'lava', label: 'Molten Lava', shortLabel: 'Lava', swatch: '#e85d22' },
+  { id: 'obsidian', label: 'Volcanic Obsidian', shortLabel: 'Obsidian', swatch: '#2b2833' },
+  { id: 'ice', label: 'Glacial Ice', shortLabel: 'Ice', swatch: '#9fd6ee' },
+  { id: 'moss', label: 'Alpine Moss', shortLabel: 'Moss', swatch: '#4f7c42' },
 ];
 
 export interface WaterBankColorPalette {
@@ -130,11 +134,17 @@ function buildNormalAndRoughness(
           ? 3.0
           : surface === 'grass'
             ? 2.4
-            : surface === 'ash'
-              ? 3.2
-              : surface === 'sand'
-                ? 1.9
-                : 1.5;
+            : surface === 'ash' || surface === 'obsidian'
+              ? 3.4
+              : surface === 'lava'
+                ? 3.6
+                : surface === 'ice'
+                  ? 1.7
+                  : surface === 'moss'
+                    ? 2.6
+                    : surface === 'sand'
+                      ? 1.9
+                      : 1.5;
 
   const hAt = (x: number, y: number): number => {
     const wx = wrapCoord(x, w);
@@ -192,8 +202,14 @@ function buildNormalAndRoughness(
         roughVal = 0.68 + (1 - lum) * 0.28;
       } else if (surface === 'soil') {
         roughVal = 0.82 + (1 - lum) * 0.16;
-      } else if (surface === 'ash') {
-        roughVal = 0.85 + (1 - lum) * 0.14;
+      } else if (surface === 'ash' || surface === 'obsidian') {
+        roughVal = 0.78 + (1 - lum) * 0.16;
+      } else if (surface === 'lava') {
+        roughVal = lum > 0.55 ? 0.35 : 0.88;
+      } else if (surface === 'ice') {
+        roughVal = 0.24 + (1 - lum) * 0.28;
+      } else if (surface === 'moss') {
+        roughVal = 0.84 + (1 - lum) * 0.14;
       } else {
         roughVal = 0.78 + (1 - lum) * 0.2;
       }
@@ -572,6 +588,135 @@ function paintAsh(ctx: CanvasRenderingContext2D): void {
   }
 }
 
+function paintLava(ctx: CanvasRenderingContext2D): void {
+  const S = TEX_SIZE;
+  const r = createRng(8801);
+  ctx.fillStyle = '#241a18';
+  ctx.fillRect(0, 0, S, S);
+
+  // Basalt crust plates
+  for (let i = 0; i < 420; i++) {
+    const shade = 22 + Math.floor(r() * 24);
+    const w = 8 + r() * 22;
+    const h = 8 + r() * 22;
+    const x = r() * S;
+    const y = r() * S;
+    tileDraw(S, x, y, 24, (ox, oy) => {
+      ctx.fillStyle = `rgb(${shade + 8}, ${shade}, ${shade})`;
+      ctx.fillRect(ox, oy, w, h);
+    });
+  }
+
+  // Glowing molten magma veins
+  for (let v = 0; v < 42; v++) {
+    let x = r() * S;
+    let y = r() * S;
+    const pts: Array<[number, number]> = [[x, y]];
+    let ang = r() * Math.PI * 2;
+    for (let s = 0; s < 10; s++) {
+      ang += (r() - 0.5) * 1.1;
+      x += Math.cos(ang) * (8 + r() * 12);
+      y += Math.sin(ang) * (8 + r() * 12);
+      pts.push([x, y]);
+    }
+    const lw = 3.2 + r() * 2.5;
+    for (const [dx, dy] of [
+      [0, 0],
+      [-S, 0],
+      [S, 0],
+      [0, -S],
+      [0, S],
+    ]) {
+      ctx.strokeStyle = 'rgba(235, 78, 18, 0.72)';
+      ctx.lineWidth = lw;
+      ctx.beginPath();
+      ctx.moveTo(pts[0][0] + dx, pts[0][1] + dy);
+      for (let s = 1; s < pts.length; s++) ctx.lineTo(pts[s][0] + dx, pts[s][1] + dy);
+      ctx.stroke();
+
+      ctx.strokeStyle = 'rgba(255, 205, 72, 0.9)';
+      ctx.lineWidth = 1.2;
+      ctx.beginPath();
+      ctx.moveTo(pts[0][0] + dx, pts[0][1] + dy);
+      for (let s = 1; s < pts.length; s++) ctx.lineTo(pts[s][0] + dx, pts[s][1] + dy);
+      ctx.stroke();
+    }
+  }
+}
+
+function paintObsidian(ctx: CanvasRenderingContext2D): void {
+  const S = TEX_SIZE;
+  const r = createRng(8902);
+  ctx.fillStyle = '#201e26';
+  ctx.fillRect(0, 0, S, S);
+  for (let i = 0; i < 650; i++) {
+    const shade = 24 + Math.floor(r() * 34);
+    const rad = 2 + r() * 9;
+    tileDraw(S, r() * S, r() * S, rad + 2, (ox, oy) => {
+      ctx.fillStyle = `rgba(${shade}, ${shade - 2}, ${shade + 8}, 0.55)`;
+      ctx.beginPath();
+      ctx.arc(ox, oy, rad, 0, Math.PI * 2);
+      ctx.fill();
+    });
+  }
+  ctx.strokeStyle = 'rgba(130, 125, 165, 0.25)';
+  ctx.lineWidth = 1;
+  for (let i = 0; i < 45; i++) {
+    const x = r() * S;
+    const y = r() * S;
+    const dx = (r() - 0.5) * 26;
+    const dy = (r() - 0.5) * 26;
+    ctx.beginPath();
+    ctx.moveTo(x, y);
+    ctx.lineTo(x + dx, y + dy);
+    ctx.stroke();
+  }
+}
+
+function paintIce(ctx: CanvasRenderingContext2D): void {
+  const S = TEX_SIZE;
+  const r = createRng(9003);
+  ctx.fillStyle = '#9dd4eb';
+  ctx.fillRect(0, 0, S, S);
+  for (let i = 0; i < 480; i++) {
+    const l = 155 + Math.floor(r() * 75);
+    const rad = 4 + r() * 14;
+    tileDraw(S, r() * S, r() * S, rad + 2, (ox, oy) => {
+      ctx.fillStyle = `rgba(${l - 15}, ${l + 10}, ${Math.min(255, l + 25)}, 0.45)`;
+      ctx.beginPath();
+      ctx.arc(ox, oy, rad, 0, Math.PI * 2);
+      ctx.fill();
+    });
+  }
+  ctx.strokeStyle = 'rgba(240, 250, 255, 0.55)';
+  ctx.lineWidth = 1.1;
+  for (let i = 0; i < 36; i++) {
+    const x = r() * S;
+    const y = r() * S;
+    ctx.beginPath();
+    ctx.moveTo(x, y);
+    ctx.lineTo(x + (r() - 0.5) * 44, y + (r() - 0.5) * 44);
+    ctx.stroke();
+  }
+}
+
+function paintMoss(ctx: CanvasRenderingContext2D): void {
+  const S = TEX_SIZE;
+  const r = createRng(9104);
+  ctx.fillStyle = '#486b3a';
+  ctx.fillRect(0, 0, S, S);
+  for (let i = 0; i < 950; i++) {
+    const g = 88 + Math.floor(r() * 58);
+    const rad = 1.5 + r() * 6;
+    tileDraw(S, r() * S, r() * S, rad + 2, (ox, oy) => {
+      ctx.fillStyle = `rgba(${Math.round(g * 0.58)}, ${g}, ${Math.round(g * 0.48)}, 0.5)`;
+      ctx.beginPath();
+      ctx.arc(ox, oy, rad, 0, Math.PI * 2);
+      ctx.fill();
+    });
+  }
+}
+
 function getOrBuildSurfaceCanvases(surface: ResolvedGroundSurface): SurfaceCanvasSet {
   const existing = canvasCache.get(surface);
   if (existing) return existing;
@@ -583,6 +728,10 @@ function getOrBuildSurfaceCanvases(surface: ResolvedGroundSurface): SurfaceCanva
   else if (surface === 'rock') paintRock(ctx);
   else if (surface === 'cobble') paintCobble(ctx);
   else if (surface === 'snow') paintSnow(ctx);
+  else if (surface === 'lava') paintLava(ctx);
+  else if (surface === 'obsidian') paintObsidian(ctx);
+  else if (surface === 'ice') paintIce(ctx);
+  else if (surface === 'moss') paintMoss(ctx);
   else paintAsh(ctx);
 
   const { detailCanvas, normalCanvas, roughnessCanvas } = buildNormalAndRoughness(colorCanvas, surface);

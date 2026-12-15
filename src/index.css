@@ -50,3 +50,13 @@ aside::-webkit-scrollbar-thumb {
   background: #34443a;
   border-radius: 3px;
 }
+
+/* V9 shell: keep horizontal toolbars scrollable without a visible scrollbar */
+.no-scrollbar {
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+

@@ -44,6 +44,10 @@ const GROUND_SURFACES = new Set<GroundTextureId>([
   'cobble',
   'snow',
   'ash',
+  'lava',
+  'obsidian',
+  'ice',
+  'moss',
 ]);
 
 export const DEFAULT_GROUND_TEXTURE_SETTINGS: GroundTextureSettings = {

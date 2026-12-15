@@ -167,9 +167,14 @@ export class LabViewportController {
   private glbRoot: THREE.Group;
   private glbPreviewModel: THREE.Object3D | null = null;
   private glbBoxHelper: THREE.BoxHelper | null = null;
+  private glbSkeletonHelper: THREE.SkeletonHelper | null = null;
   private glbMixer: THREE.AnimationMixer | null = null;
+  private glbActiveAction: THREE.AnimationAction | null = null;
   private glbPreviewClonedMats: THREE.Material[] = [];
   private glbAnimPlaying = true;
+  private glbPlaybackSpeed = 1.0;
+  private glbLoopMode: 'repeat' | 'once' = 'repeat';
+  private glbCrossfadeSec = 0.2;
   private glbActiveName = 'custom-glb';
   private glbActiveId: string | null = null;
 
@@ -268,6 +273,7 @@ export class LabViewportController {
     this.controls = new OrbitControls(this.camera, canvas);
     this.controls.target.set(0, 3.2, 0);
     this.controls.enableDamping = !this.isSoftwareGl;
+    this.controls.zoomToCursor = true;
     this.controls.maxPolarAngle = Math.PI * 0.49;
     this.controls.minDistance = 0.6;
     this.controls.maxDistance = 25;
@@ -1242,6 +1248,12 @@ export class LabViewportController {
       if (this.glbPreviewModel) this.glbMixer.uncacheRoot(this.glbPreviewModel);
       this.glbMixer = null;
     }
+    this.glbActiveAction = null;
+    if (this.glbSkeletonHelper) {
+      this.glbSkeletonHelper.dispose();
+      this.glbRoot.remove(this.glbSkeletonHelper);
+      this.glbSkeletonHelper = null;
+    }
     if (this.glbBoxHelper) {
       this.glbBoxHelper.dispose();
       this.glbRoot.remove(this.glbBoxHelper);
@@ -1364,12 +1376,22 @@ export class LabViewportController {
     this.glbBoxHelper.visible = options.showBounds;
     this.glbRoot.add(this.glbBoxHelper);
 
+    this.glbSkeletonHelper = new THREE.SkeletonHelper(cloned);
+    this.glbSkeletonHelper.userData.excludeFromExport = true;
+    this.glbSkeletonHelper.visible = false;
+    this.glbRoot.add(this.glbSkeletonHelper);
+
     this.glbAnimPlaying = options.playing;
     if (loaded.animations.length > 0) {
       this.glbMixer = new THREE.AnimationMixer(cloned);
       const clip = loaded.animations[Math.min(Math.max(0, options.clipIndex), loaded.animations.length - 1)];
       if (clip) {
-        this.glbMixer.clipAction(clip).play();
+        const action = this.glbMixer.clipAction(clip);
+        action.setLoop(this.glbLoopMode === 'once' ? THREE.LoopOnce : THREE.LoopRepeat, Infinity);
+        action.clampWhenFinished = this.glbLoopMode === 'once';
+        action.timeScale = this.glbPlaybackSpeed;
+        action.play();
+        this.glbActiveAction = action;
       }
     }
 
@@ -1419,20 +1441,83 @@ export class LabViewportController {
     }
   }
 
+  setGlbSkeletonVisible(visible: boolean): void {
+    if (this.glbSkeletonHelper) {
+      this.glbSkeletonHelper.visible = visible;
+    }
+  }
+
+  setGlbPlaybackSpeed(speed: number): void {
+    this.glbPlaybackSpeed = Math.max(0.1, Math.min(3.0, speed));
+    if (this.glbActiveAction) {
+      this.glbActiveAction.timeScale = this.glbPlaybackSpeed;
+    }
+  }
+
+  setGlbLoopMode(mode: 'repeat' | 'once'): void {
+    this.glbLoopMode = mode;
+    if (this.glbActiveAction) {
+      this.glbActiveAction.setLoop(mode === 'once' ? THREE.LoopOnce : THREE.LoopRepeat, Infinity);
+      this.glbActiveAction.clampWhenFinished = mode === 'once';
+    }
+  }
+
+  setGlbCrossfadeSec(sec: number): void {
+    this.glbCrossfadeSec = Math.max(0, Math.min(1.0, sec));
+  }
+
+  seekGlbAnimation(timeSec: number): void {
+    if (!this.glbMixer || !this.glbActiveAction) return;
+    const duration = Math.max(0.001, this.glbActiveAction.getClip().duration);
+    this.glbActiveAction.time = Math.max(0, Math.min(duration, timeSec));
+    this.glbMixer.update(0);
+  }
+
+  getGlbAnimationProgress(): { time: number; duration: number } {
+    if (!this.glbActiveAction) return { time: 0, duration: 0 };
+    return {
+      time: this.glbActiveAction.time,
+      duration: this.glbActiveAction.getClip().duration,
+    };
+  }
+
+  private playClipOnGlbMixer(clip: THREE.AnimationClip, playing: boolean): void {
+    if (!this.glbMixer) return;
+    const nextAction = this.glbMixer.clipAction(clip);
+    const prevAction = this.glbActiveAction;
+    nextAction.setLoop(this.glbLoopMode === 'once' ? THREE.LoopOnce : THREE.LoopRepeat, Infinity);
+    nextAction.clampWhenFinished = this.glbLoopMode === 'once';
+    nextAction.timeScale = this.glbPlaybackSpeed;
+
+    if (prevAction && prevAction !== nextAction && this.glbCrossfadeSec > 0.01 && playing) {
+      nextAction.reset().play();
+      nextAction.crossFadeFrom(prevAction, this.glbCrossfadeSec, true);
+    } else {
+      this.glbMixer.stopAllAction();
+      nextAction.reset().play();
+    }
+    this.glbActiveAction = nextAction;
+    if (!playing) {
+      this.glbMixer.update(0);
+    }
+  }
+
+  playGlbExternalClip(clip: THREE.AnimationClip, playing: boolean): void {
+    this.glbAnimPlaying = playing;
+    if (!this.glbMixer && this.glbPreviewModel) {
+      this.glbMixer = new THREE.AnimationMixer(this.glbPreviewModel);
+    }
+    this.playClipOnGlbMixer(clip, playing);
+  }
+
   setGlbViewerPlayback(clipIndex: number, playing: boolean): void {
     this.glbAnimPlaying = playing;
     if (!this.glbMixer || !this.glbActiveId) return;
     const loaded = getCachedCustomGlb(this.glbActiveId);
     if (!loaded || !loaded.animations.length) return;
-    this.glbMixer.stopAllAction();
     const clip = loaded.animations[Math.min(Math.max(0, clipIndex), loaded.animations.length - 1)];
-    if (clip) {
-      const action = this.glbMixer.clipAction(clip);
-      action.reset().play();
-      if (!playing) {
-        this.glbMixer.update(0);
-      }
-    }
+    if (!clip) return;
+    this.playClipOnGlbMixer(clip, playing);
   }
 
   private exitIslandMode(): void {
@@ -1625,12 +1710,21 @@ export class LabViewportController {
   setWorldSculptState(mode: WorldInteractionMode, brushRadius: number): void {
     this.worldInteractionMode = mode;
     this.worldBrushRadius = brushRadius;
-    if (mode === 'camera') {
+    if (mode === 'camera' || mode === 'pan') {
       this.isWorldSculptDragging = false;
       this.controls.enabled = true;
+      this.controls.mouseButtons.LEFT = mode === 'pan' ? THREE.MOUSE.PAN : THREE.MOUSE.ROTATE;
+      this.controls.mouseButtons.RIGHT = THREE.MOUSE.PAN;
+      this.controls.touches.ONE = mode === 'pan' ? THREE.TOUCH.PAN : THREE.TOUCH.ROTATE;
+      this.renderer.domElement.style.cursor = mode === 'pan' ? 'grab' : '';
       if (this.currentMode === 'world') {
         this.islandCursorRing.visible = false;
       }
+    } else {
+      this.controls.mouseButtons.LEFT = THREE.MOUSE.ROTATE;
+      this.controls.mouseButtons.RIGHT = THREE.MOUSE.PAN;
+      this.controls.touches.ONE = THREE.TOUCH.ROTATE;
+      this.renderer.domElement.style.cursor = 'crosshair';
     }
   }
 
@@ -1967,13 +2061,17 @@ export class LabViewportController {
     this.worldProjectName = project.metadata.name;
     const maxSpan = Math.max(project.settings.width, project.settings.length, 160);
 
-    this.camera.far = Math.max(480, maxSpan * 2.2);
+    this.camera.far = Math.max(800, maxSpan * 3.5);
     this.camera.updateProjectionMatrix();
     if (this.scene.fog instanceof THREE.Fog) {
-      this.scene.fog.near = Math.max(80, maxSpan * 0.35);
-      this.scene.fog.far = Math.max(320, maxSpan * 1.45);
+      this.scene.fog.near = Math.max(80, maxSpan * 0.45);
+      this.scene.fog.far = Math.max(420, maxSpan * 2.2);
     }
-    this.controls.maxDistance = Math.max(180, maxSpan * 1.25);
+    this.controls.minDistance = 1.5;
+    this.controls.maxDistance = Math.max(260, maxSpan * 2.4);
+    this.controls.zoomSpeed = 1.35;
+    this.controls.screenSpacePanning = false;
+    this.controls.zoomToCursor = true;
     Object.assign(this.sun.shadow.camera, { left: -90, right: 90, top: 90, bottom: -90 });
     this.sun.shadow.camera.updateProjectionMatrix();
 
@@ -2504,6 +2602,18 @@ export class LabViewportController {
     } else {
       this.islandEnv.setGridVisible(visible);
     }
+  }
+
+  zoomCamera(direction: 'in' | 'out', stepFactor = 0.78): void {
+    const factor = direction === 'in' ? stepFactor : 1 / stepFactor;
+    const offset = this.camera.position.clone().sub(this.controls.target);
+    const currentDist = Math.max(0.001, offset.length());
+    const minD = Math.max(0.25, this.controls.minDistance || 0.6);
+    const maxD = Math.max(minD + 1, this.controls.maxDistance || 400);
+    const nextDist = Math.min(maxD, Math.max(minD, currentDist * factor));
+    offset.setLength(nextDist);
+    this.camera.position.copy(this.controls.target).add(offset);
+    this.controls.update();
   }
 
   resetCamera(type?: AssetType): void {

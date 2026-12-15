@@ -19,7 +19,19 @@ export type VariationStrength = 'subtle' | 'balanced' | 'expressive';
 export type IslandShape = 'meadow' | 'cove' | 'plateau' | 'archipelago' | 'volcanic';
 export type IslandTool = 'place' | 'brush' | 'select' | 'move' | 'erase' | 'road' | 'barrier';
 export type IslandQualityProfile = 'high' | 'balanced' | 'low-draw';
-export type GroundTextureId = 'auto' | 'grass' | 'soil' | 'sand' | 'rock' | 'cobble' | 'snow' | 'ash';
+export type GroundTextureId =
+  | 'auto'
+  | 'grass'
+  | 'soil'
+  | 'sand'
+  | 'rock'
+  | 'cobble'
+  | 'snow'
+  | 'ash'
+  | 'lava'
+  | 'obsidian'
+  | 'ice'
+  | 'moss';
 export type RoadStyleId = 'dirt' | 'cobble' | 'stone' | 'gravel' | 'boardwalk';
 export type BarrierStyleId = 'wood_fence' | 'stone_wall' | 'palisade' | 'rope_post' | 'hedge' | 'iron_rail';
 
@@ -52,6 +64,8 @@ export interface GroundTextureSettings {
   tileSize: number;
   normalStrength: number;
   roughness: number;
+  mountainSnow?: boolean;
+  mountainSnowHeight?: number;
 }
 
 export interface IslandPlacement {

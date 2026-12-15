@@ -55,3 +55,19 @@
     - Code, identifiers, file names, API names, and technical tokens remain in their original form (English), because they are code and MUST NOT be translated.
     - **Numerals:** Always write numbers with Western/Arabic numerals `1234567890` (ASCII digits). NEVER use Eastern Arabic-Indic numerals `٠١٢٣٤٥٦٧٨٩`.
     - If an AI agent replies in any other language first, it MUST immediately restate the answer in Arabic.
+
+---
+
+## 5. V9 Editor UI Redesign Rules (Approved `2026-12-14`)
+
+14. **Governing Documents:** `V9-EDITOR-UI-REDESIGN.md` is the approved plan; `V9-UI-AUDIT.md` is the Phase UI-0 baseline and function-preservation checklist. Both are reference documents, not replacement memories.
+15. **Phase Order Discipline:** Execute V9 phases in order (`UI-0` → `UI-8`), one phase per verified change wave. Do NOT start a later UI phase before the previous phase gate passes. `UI-0` is complete.
+16. **UI-Only Boundary:** V9 changes are limited to the editor shell and interface layer. Never rewrite world engines, terrain/sculpt/water/biome/nature/object systems, save formats, or the `IndexedDB` schema (`island-world-studio-v8-db`) as part of a UI phase.
+17. **Single Renderer:** Keep exactly one `THREE.WebGLRenderer` (`src/engine/LabViewportController.ts:240`). Never create a second renderer or replace the existing viewport canvas.
+18. **No Fake UI Data:** Every panel must render real state from existing stores, callbacks, or metrics. Never invent placeholder numbers, logs, history entries, or job lists.
+19. **Docking Decision (`V9.0`):** Do NOT add a third-party docking library. Use internal tabs, split regions, and resizable panels only. Re-evaluate only with a measured bundle-size justification.
+20. **Layout Persistence:** Store UI layout/theme preferences under the dedicated key `iwstudio-v9-editor-layout-v1` in `localStorage`. Never store dock layout inside `WorldProject` or the world `IndexedDB` database.
+21. **Shortcut Compatibility:** Preserve both `Ctrl/Cmd + Y` and `Ctrl/Cmd + Shift + Z` for redo, and keep the existing guard that ignores shortcuts inside `INPUT`/`SELECT`/`TEXTAREA`.
+22. **Read-Only History API:** A full History panel requires a new read-only `CommandHistory.getEntries()` method. Treat that API addition as a separate, explicitly approved change; do not weaken undo/redo semantics.
+23. **Regression Scope:** UI phases must keep `tests/v7-baseline-check.ts` and `tests/phase1` … `tests/phase11` green. Record measured FPS and frame-time baselines before and after UI work.
+24. **Commit & Push Policy:** Do NOT commit or push V9 work unless the project owner explicitly requests it.

@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { Brush, Hand, Rotate3d, ZoomIn, ZoomOut } from 'lucide-react';
 import {
   SCULPT_TOOL_CATALOG,
   type SculptBrushSettings,
@@ -7,7 +8,7 @@ import {
 import type { ProtectionLockReason, SculptProtectionOptions } from '../../terrain/SculptProtectionGuard';
 
 export type WorldCameraPreset = 'perspective' | 'top-3d' | 'top-2d' | 'game';
-export type WorldInteractionMode = 'camera' | 'sculpt';
+export type WorldInteractionMode = 'camera' | 'pan' | 'sculpt';
 
 interface WorldToolbarProps {
   visible: boolean;
@@ -16,20 +17,18 @@ interface WorldToolbarProps {
   brush: SculptBrushSettings;
   protection: SculptProtectionOptions;
   activeLockWarning: ProtectionLockReason | null;
-  canUndo: boolean;
-  canRedo: boolean;
   onChangeInteractionMode: (mode: WorldInteractionMode) => void;
   onSelectCameraPreset: (preset: WorldCameraPreset) => void;
+  onZoomIn: () => void;
+  onZoomOut: () => void;
   onChangeBrush: (next: SculptBrushSettings) => void;
-  onUndo: () => void;
-  onRedo: () => void;
 }
 
 const CAMERA_PRESET_LABELS: Array<{ id: WorldCameraPreset; label: string; shortLabel: string }> = [
-  { id: 'perspective', label: '3D Perspective', shortLabel: '3D' },
+  { id: 'perspective', label: '3D', shortLabel: '3D' },
   { id: 'top-3d', label: 'Top 3D', shortLabel: 'Top 3D' },
   { id: 'top-2d', label: 'Top 2D', shortLabel: 'Top 2D' },
-  { id: 'game', label: 'Game Camera', shortLabel: 'Game' },
+  { id: 'game', label: 'Game', shortLabel: 'Game' },
 ];
 
 function formatLockBanner(reason: ProtectionLockReason | null): string | null {
@@ -55,13 +54,11 @@ export const WorldToolbar: React.FC<WorldToolbarProps> = ({
   brush,
   protection,
   activeLockWarning,
-  canUndo,
-  canRedo,
   onChangeInteractionMode,
   onSelectCameraPreset,
+  onZoomIn,
+  onZoomOut,
   onChangeBrush,
-  onUndo,
-  onRedo,
 }) => {
   const [mobileExpanded, setMobileExpanded] = useState(false);
 
@@ -71,58 +68,53 @@ export const WorldToolbar: React.FC<WorldToolbarProps> = ({
   const guardWarningOff = !protection.protectInfrastructure || !protection.protectPlacedAssets;
 
   return (
-    <div className="pointer-events-none absolute top-14 left-3.5 right-3.5 z-10 flex flex-col gap-2 max-md:top-11 max-md:left-2 max-md:right-2">
+    <div className="pointer-events-none absolute top-2.5 left-3 right-3 z-10 flex flex-col gap-2 max-md:top-2 max-md:left-2 max-md:right-2">
       <div className="flex flex-wrap items-center justify-between gap-2">
         {/* Primary Camera / Sculpt Mode & Touch Lock Toggle */}
         <div className="pointer-events-auto inline-flex items-center gap-1 rounded-[10px] border border-[#34443a] bg-[#101913]/92 p-1 shadow-lg">
           <button
             type="button"
             onClick={() => onChangeInteractionMode('camera')}
-            className={`min-h-[44px] min-w-[76px] rounded-[7px] px-3 text-[12px] font-semibold transition-colors cursor-pointer ${
+            className={`inline-flex min-h-[34px] items-center gap-1.5 rounded-[7px] px-2.5 text-[12px] font-semibold transition-colors cursor-pointer ${
               interactionMode === 'camera'
                 ? 'bg-[#2a3f30] text-[#e8ffd4] border border-[#a8d47b]'
                 : 'text-[#a7b7a7] hover:text-[#edf4e9]'
             }`}
           >
-            Camera
+            <Rotate3d className="h-3.5 w-3.5" />
+            <span>Camera</span>
+          </button>
+          <button
+            type="button"
+            aria-label="Hand pan tool"
+            title="Hand (drag to pan map)"
+            onClick={() => onChangeInteractionMode('pan')}
+            className={`inline-flex min-h-[34px] items-center gap-1.5 rounded-[7px] px-2.5 text-[12px] font-semibold transition-colors cursor-pointer ${
+              interactionMode === 'pan'
+                ? 'bg-[#2a3f30] text-[#e8ffd4] border border-[#a8d47b]'
+                : 'text-[#a7b7a7] hover:text-[#edf4e9]'
+            }`}
+          >
+            <Hand className="h-3.5 w-3.5" />
+            <span>Hand</span>
           </button>
           <button
             type="button"
             onClick={() => onChangeInteractionMode('sculpt')}
-            className={`min-h-[44px] min-w-[76px] rounded-[7px] px-3 text-[12px] font-semibold transition-colors cursor-pointer ${
+            className={`inline-flex min-h-[34px] items-center gap-1.5 rounded-[7px] px-2.5 text-[12px] font-semibold transition-colors cursor-pointer ${
               interactionMode === 'sculpt'
                 ? 'bg-[#364d2b] text-[#e8ffd4] border border-[#a8d47b]'
                 : 'text-[#a7b7a7] hover:text-[#edf4e9]'
             }`}
           >
-            Sculpt
-          </button>
-
-          <div className="mx-0.5 h-6 w-px bg-[#2b3930]" />
-
-          <button
-            type="button"
-            aria-label="Undo world edit"
-            disabled={!canUndo}
-            onClick={onUndo}
-            className="min-h-[44px] min-w-[44px] rounded-[7px] px-2.5 text-[12px] font-medium text-[#edf4e9] hover:bg-[#1e2c23] disabled:opacity-35 cursor-pointer"
-          >
-            Undo
-          </button>
-          <button
-            type="button"
-            aria-label="Redo world edit"
-            disabled={!canRedo}
-            onClick={onRedo}
-            className="min-h-[44px] min-w-[44px] rounded-[7px] px-2.5 text-[12px] font-medium text-[#edf4e9] hover:bg-[#1e2c23] disabled:opacity-35 cursor-pointer"
-          >
-            Redo
+            <Brush className="h-3.5 w-3.5" />
+            <span>Sculpt</span>
           </button>
 
           <button
             type="button"
             onClick={() => setMobileExpanded((v) => !v)}
-            className="hidden max-md:inline-flex min-h-[44px] items-center rounded-[7px] border border-[#34443a] bg-[#18231d] px-2.5 text-[11px] font-medium text-[#cbe9a7] cursor-pointer"
+            className="hidden max-md:inline-flex min-h-[36px] items-center rounded-[7px] border border-[#34443a] bg-[#18231d] px-2.5 text-[11px] font-medium text-[#cbe9a7] cursor-pointer"
           >
             {mobileExpanded ? 'Hide' : 'Tools'}
           </button>
@@ -130,7 +122,7 @@ export const WorldToolbar: React.FC<WorldToolbarProps> = ({
 
         {/* Camera Presets */}
         <div
-          className={`pointer-events-auto flex flex-wrap items-center gap-1 rounded-[10px] border border-[#34443a] bg-[#101913]/92 p-1 shadow-lg ${
+          className={`pointer-events-auto flex flex-nowrap items-center gap-0.5 rounded-[10px] border border-[#34443a] bg-[#101913]/92 p-1 shadow-lg ${
             mobileExpanded ? 'flex' : 'max-md:hidden'
           }`}
         >
@@ -139,7 +131,7 @@ export const WorldToolbar: React.FC<WorldToolbarProps> = ({
               key={cam.id}
               type="button"
               onClick={() => onSelectCameraPreset(cam.id)}
-              className={`min-h-[40px] max-md:min-h-[44px] rounded-[7px] px-2.5 text-[11.5px] font-medium transition-colors cursor-pointer ${
+              className={`min-h-[34px] max-md:min-h-[40px] rounded-[7px] px-2 text-[11px] font-medium transition-colors cursor-pointer whitespace-nowrap ${
                 cameraPreset === cam.id
                   ? 'border border-[#a8d47b] bg-[#213325] text-[#e8ffd4]'
                   : 'text-[#a7b7a7] hover:bg-[#1b2720] hover:text-[#edf4e9]'
@@ -149,6 +141,25 @@ export const WorldToolbar: React.FC<WorldToolbarProps> = ({
               <span className="hidden max-md:inline">{cam.shortLabel}</span>
             </button>
           ))}
+          <div className="mx-0.5 h-5 w-px bg-[#2b3930]" />
+          <button
+            type="button"
+            aria-label="Zoom in"
+            title="Zoom in"
+            onClick={onZoomIn}
+            className="inline-flex min-h-[34px] min-w-[30px] items-center justify-center rounded-[7px] px-1.5 text-[#dbe7d7] hover:bg-[#1b2720] hover:text-[#e8ffd4] cursor-pointer"
+          >
+            <ZoomIn className="h-3.5 w-3.5" />
+          </button>
+          <button
+            type="button"
+            aria-label="Zoom out"
+            title="Zoom out"
+            onClick={onZoomOut}
+            className="inline-flex min-h-[34px] min-w-[30px] items-center justify-center rounded-[7px] px-1.5 text-[#dbe7d7] hover:bg-[#1b2720] hover:text-[#e8ffd4] cursor-pointer"
+          >
+            <ZoomOut className="h-3.5 w-3.5" />
+          </button>
         </div>
       </div>
 

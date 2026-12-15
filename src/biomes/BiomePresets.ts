@@ -58,6 +58,10 @@ export const SURFACE_RULE_COLOR_MAP: Record<Exclude<GroundTextureId, 'auto'>, Rg
   cobble: hexToRgbTuple('#8b8a82'),
   snow: hexToRgbTuple('#e6eef4'),
   ash: hexToRgbTuple('#3e3b3e'),
+  lava: hexToRgbTuple('#e85d22'),
+  obsidian: hexToRgbTuple('#2b2833'),
+  ice: hexToRgbTuple('#9fd6ee'),
+  moss: hexToRgbTuple('#4f7c42'),
 };
 
 function makePalette(cfg: {
@@ -152,10 +156,36 @@ export const BIOME_PRESETS: Record<BiomePresetId, BiomePresetSpec> = {
     defaultSurfaceRules: [
       { surface: 'ash', minSlope: 0, maxSlope: 0.45, minHeight: -2, maxHeight: 30, weight: 0.92 },
       { surface: 'rock', minSlope: 0.34, maxSlope: 1.0, minHeight: 0.2, maxHeight: 64, weight: 0.95 },
+      { surface: 'lava', minSlope: 0, maxSlope: 0.25, minHeight: -1, maxHeight: 2.5, weight: 0.65 },
     ],
     defaultScatterRules: [
       { presetId: 'starter-boulder', weight: 0.72, minSpacing: 3.0, minSlope: 0, maxSlope: 0.65, minHeight: 0.2, maxHeight: 36, minWaterDistance: 1.0 },
       { presetId: 'starter-cliff-rock', weight: 0.45, minSpacing: 4.5, minSlope: 0.25, maxSlope: 0.85, minHeight: 1.5, maxHeight: 45, minWaterDistance: 1.0 },
+    ],
+  },
+  alpine: {
+    id: 'alpine',
+    label: 'Alpine Snow',
+    description: 'Snow-capped mountain ridges, glacial ice, and hardy pine slopes.',
+    swatch: '#dbeaf4',
+    defaultBlendWidth: 14,
+    defaultTransitionNoise: 0.38,
+    palette: makePalette({
+      lowColor: '#6f856e',
+      midColor: '#9fb4bd',
+      highColor: '#eef5fb',
+      rockColor: '#6d757d',
+      shoreColor: '#98a6ad',
+      foliageTint: '#4f7a5a',
+      groundSurfaceHint: 'snow',
+    }),
+    defaultSurfaceRules: [
+      { surface: 'snow', minSlope: 0, maxSlope: 0.5, minHeight: 2.5, maxHeight: 64, weight: 0.95 },
+      { surface: 'rock', minSlope: 0.42, maxSlope: 1.0, minHeight: 0.5, maxHeight: 64, weight: 0.9 },
+    ],
+    defaultScatterRules: [
+      { presetId: 'starter-pine', weight: 0.5, minSpacing: 6.5, minSlope: 0, maxSlope: 0.38, minHeight: 1.2, maxHeight: 18, minWaterDistance: 2.5 },
+      { presetId: 'starter-boulder', weight: 0.55, minSpacing: 3.5, minSlope: 0.1, maxSlope: 0.65, minHeight: 1.0, maxHeight: 40, minWaterDistance: 1.5 },
     ],
   },
   farm: {

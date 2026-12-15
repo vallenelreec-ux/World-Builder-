@@ -6,6 +6,31 @@
 import { useCallback, useEffect, useRef, useState, type DragEvent } from 'react';
 import { Sidebar, type SidebarTabId } from './components/Sidebar';
 import { ViewportOverlay } from './components/ViewportOverlay';
+import { BottomDock, type BottomDockTab } from './editor/shell/BottomDock';
+import { EditorMenuBar, type EditorMenuGroup } from './editor/shell/EditorMenuBar';
+import { EditorShell } from './editor/shell/EditorShell';
+import {
+  EDITOR_LAYOUT_PRESETS,
+  getEditorLayoutPreset,
+  loadEditorLayout,
+  saveEditorLayout,
+  type EditorLayoutPresetId,
+  type EditorLayoutState,
+} from './editor/shell/editorLayout';
+import { AssetBrowser } from './editor/shell/AssetBrowser';
+import { CommandPalette } from './editor/shell/CommandPalette';
+import type { EditorCommand } from './editor/shell/commandRegistry';
+import {
+  installGlobalDiagnosticsCapture,
+  pushDiagnosticLog,
+} from './editor/shell/editorDiagnosticsLog';
+import { InspectorDock } from './editor/shell/InspectorDock';
+import { SceneHierarchy } from './editor/shell/SceneHierarchy';
+import type { SceneSelection } from './editor/shell/selectionModel';
+import { StatusBar } from './editor/shell/StatusBar';
+import { TopToolbar } from './editor/shell/TopToolbar';
+import { WorkspaceBar, type WorldTaskWorkspaceId } from './editor/shell/WorkspaceBar';
+import type { WorldInspectorSectionId } from './components/world/WorldInspector';
 import { NewWorldWizard } from './components/world/NewWorldWizard';
 import { IslandShapeEditor2D } from './components/world/IslandShapeEditor2D';
 import { WorldExportDialog } from './components/world/WorldExportDialog';
@@ -216,7 +241,7 @@ export default function App() {
   const [variantStatusFilter, setVariantStatusFilter] = useState<VariantStatus | 'all'>('all');
   const [turntableSpin, setTurntableSpin] = useState(false);
 
-  const [activeTab, setActiveTab] = useState<SidebarTabId>('studio');
+  const [activeTab, setActiveTab] = useState<SidebarTabId>('world');
   const [islandWorkspace, setIslandWorkspace] = useState<IslandWorkspaceState>(() => loadIslandWorkspace());
   const activeIsland =
     islandWorkspace.islands.find((isl) => isl.id === islandWorkspace.activeIslandId) ||
@@ -256,6 +281,10 @@ export default function App() {
   const [glbAnimPlaying, setGlbAnimPlaying] = useState(true);
   const [glbWireframe, setGlbWireframe] = useState(false);
   const [glbShowBounds, setGlbShowBounds] = useState(false);
+  const [glbShowSkeleton, setGlbShowSkeleton] = useState(false);
+  const [glbPlaybackSpeed, setGlbPlaybackSpeed] = useState(1.0);
+  const [glbLoopMode, setGlbLoopMode] = useState<'repeat' | 'once'>('repeat');
+  const [glbCrossfadeSec, setGlbCrossfadeSec] = useState(0.2);
   const [isDraggingGlb, setIsDraggingGlb] = useState(false);
   const [studioGroundSettings, setStudioGroundSettings] = useState<GroundTextureSettings>(() => ({
     ...DEFAULT_GROUND_TEXTURE_SETTINGS,
@@ -280,6 +309,20 @@ export default function App() {
   const [isNewWorldWizardOpen, setIsNewWorldWizardOpen] = useState(false);
   const [isShapeEditor2DOpen, setIsShapeEditor2DOpen] = useState(false);
   const [isWorldExportOpen, setIsWorldExportOpen] = useState(false);
+  const [editorLayout, setEditorLayout] = useState<EditorLayoutState>(() => loadEditorLayout());
+
+  const updateEditorLayout = useCallback((patch: Partial<EditorLayoutState>) => {
+    setEditorLayout((prev) => ({ ...prev, ...patch, preset: patch.preset ?? 'custom' }));
+  }, []);
+
+  const applyEditorLayoutPreset = useCallback((presetId: EditorLayoutPresetId) => {
+    setEditorLayout(getEditorLayoutPreset(presetId));
+  }, []);
+
+  useEffect(() => {
+    const timer = window.setTimeout(() => saveEditorLayout(editorLayout), 250);
+    return () => window.clearTimeout(timer);
+  }, [editorLayout]);
   const [savedWorldProjects, setSavedWorldProjects] = useState<WorldProjectSummary[]>([]);
   const sculptEngineRef = useRef<SculptEngine | null>(null);
   if (!sculptEngineRef.current) {
@@ -311,6 +354,9 @@ export default function App() {
   const [worldBiomeBrushRadius, setWorldBiomeBrushRadius] = useState(14);
   const [worldSelectedBiomeId, setWorldSelectedBiomeId] = useState<string | null>(null);
   const [worldShowBiomeOutlines, setWorldShowBiomeOutlines] = useState(true);
+  const [worldInspectorSection, setWorldInspectorSection] = useState<WorldInspectorSectionId>('sculpt');
+  const [isCommandPaletteOpen, setIsCommandPaletteOpen] = useState(false);
+  const [sceneSelection, setSceneSelection] = useState<SceneSelection | null>(null);
 
   const worldBiomeStrokeBeforeRef = useRef<BiomeDefinition[] | null>(null);
   const worldBiomeStrokeTargetIdRef = useRef<string | null>(null);
@@ -362,9 +408,12 @@ export default function App() {
 
   const showToast = useCallback((msg: string) => {
     setToastMessage(msg);
+    pushDiagnosticLog('info', 'editor', msg);
     if (toastTimerRef.current) window.clearTimeout(toastTimerRef.current);
     toastTimerRef.current = window.setTimeout(() => setToastMessage(null), 1800);
   }, []);
+
+  useEffect(() => installGlobalDiagnosticsCapture(), []);
 
   const currentOptions = useCallback(
     (overrides?: Partial<BuildOptions>): BuildOptions => {
@@ -441,21 +490,21 @@ export default function App() {
       onWorldPlacementDragEnd: (hit) => worldPlacementDragEndRef.current(hit),
     });
     controllerRef.current = controller;
-    controller.generateSingle(
-      {
-        type: 'tree',
-        species: 'oak',
-        size: 1,
-        density: 55,
-        detail: 2,
-        palette: 'forest',
-        season: 'summer',
-        hueJitter: 0,
-        treeStudio: DEFAULT_OAK_STUDIO_CONFIG,
-      },
-      2407,
-      true,
-    );
+    if (worldStoreRef.current) {
+      const store = worldStoreRef.current;
+      controller.enterWorldMode(store.getProject(), store.getChunkBuffers(), {
+        resetCamera: true,
+        nonDestructiveLayer: sculptEngineRef.current?.getNonDestructiveLayer(),
+      });
+      const hf = controller.getWorldHeightField();
+      if (hf) {
+        const exported = hf.exportChunkBuffers();
+        store.syncTerrainChunkBuffers(exported.buffers, exported.docs, false);
+      }
+      const rep = controller.getWorldInfraSyncReport();
+      if (rep) setWorldInfraReport(rep);
+      setWorldInstancerStats(controller.getWorldChunkInstancer().getStats());
+    }
 
     let cancelled = false;
     hydrateCustomGlbs().then((list) => {
@@ -1986,7 +2035,7 @@ export default function App() {
         depth: 1.15,
         bankWidth: 2.5,
         carveTerrain: true,
-        waterLevelOffset: -0.15,
+        waterLevelOffset: 0.0,
         flowSpeed: 1.0,
         seed: store.getProject().settings.seed + count * 31,
       };
@@ -3241,7 +3290,7 @@ export default function App() {
       return;
     }
 
-    if (nextTab === 'glb') {
+    if (nextTab === 'glb' || nextTab === 'characters') {
       const targetId = activeGlbId || customGlbs[0]?.id || null;
       const targetInfo = customGlbs.find((g) => g.id === targetId);
       const scale = targetId === activeGlbId ? glbScale : (targetInfo?.defaultScale ?? 1);
@@ -3404,8 +3453,9 @@ export default function App() {
     controllerRef.current?.setGlbViewerBounds(next);
   };
 
-  const handleSaveGlbToLibrary = (placeOnIsland: boolean) => {
-    const glb = customGlbs.find((g) => g.id === activeGlbId);
+  const handleSaveGlbToLibrary = (placeOnIsland: boolean, glbIdOverride?: string) => {
+    const targetId = glbIdOverride ?? activeGlbId;
+    const glb = customGlbs.find((g) => g.id === targetId);
     if (!glb) {
       showToast('Import a .GLB file first');
       return;
@@ -3912,6 +3962,16 @@ export default function App() {
       if (target && (target.tagName === 'INPUT' || target.tagName === 'SELECT' || target.tagName === 'TEXTAREA')) {
         return;
       }
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
+        e.preventDefault();
+        setIsCommandPaletteOpen((prev) => !prev);
+        return;
+      }
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 's') {
+        e.preventDefault();
+        void handleSaveWorldNow();
+        return;
+      }
       if (activeTab === 'world') {
         if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'z') {
           e.preventDefault();
@@ -4093,10 +4153,694 @@ export default function App() {
     showToast,
   ]);
 
+  const editorProject = (void worldVersion, worldStoreRef.current!.getProject());
+  const editorHistory = worldStoreRef.current!.getHistorySnapshot();
+  const editorSaveStatus = worldStoreRef.current!.getSaveStatus();
+  const editorIsDirty = worldStoreRef.current!.isDirty();
+  const editorSaveLabel =
+    editorSaveStatus.state === 'saving' ? 'Saving' : editorIsDirty ? 'Modified' : 'Saved';
+  const editorWorkspaceLabel =
+    activeTab === 'oak'
+      ? 'Oak Studio'
+      : activeTab === 'studio'
+        ? 'Studio'
+        : activeTab === 'variants'
+          ? 'Variants'
+          : activeTab === 'glb'
+            ? 'GLB'
+            : activeTab === 'foundation'
+              ? 'Library'
+              : activeTab === 'island'
+                ? 'Island'
+                : 'World';
+  const editorSelectionLabel =
+    worldSelectedPlacementIds.length > 0
+      ? `${worldSelectedPlacementIds.length} world placement${worldSelectedPlacementIds.length === 1 ? '' : 's'}`
+      : selectedIslandPlacement
+        ? `Island: ${selectedIslandPlacement.presetName}`
+        : 'No selection';
+
+  // UI-3: keep viewport selection (placements / island object / biome) and the
+  // unified scene selection in sync without overriding hierarchy-only picks
+  // (rivers, lakes, roads, barriers, layers, islands).
+  const prevViewportSelectionRef = useRef<{
+    world: string;
+    island: string | null;
+    biome: string | null;
+  }>({
+    world: worldSelectedPlacementIds.join(','),
+    island: selectedPlacementId,
+    biome: worldSelectedBiomeId,
+  });
+
+  useEffect(() => {
+    const prev = prevViewportSelectionRef.current;
+    const nextWorld = worldSelectedPlacementIds.join(',');
+    if (prev.world !== nextWorld) {
+      if (worldSelectedPlacementIds.length > 0) {
+        const firstId = worldSelectedPlacementIds[0];
+        setSceneSelection({ kind: 'world-placement', id: firstId });
+      } else {
+        setSceneSelection((current) =>
+          current?.kind === 'world-placement' ? null : current,
+        );
+      }
+    }
+    if (prev.island !== selectedPlacementId) {
+      if (selectedPlacementId) {
+        setSceneSelection({ kind: 'island-placement', id: selectedPlacementId });
+      } else {
+        setSceneSelection((current) =>
+          current?.kind === 'island-placement' ? null : current,
+        );
+      }
+    }
+    if (prev.biome !== worldSelectedBiomeId) {
+      if (worldSelectedBiomeId) {
+        setSceneSelection({ kind: 'biome', id: worldSelectedBiomeId });
+      } else {
+        setSceneSelection((current) => (current?.kind === 'biome' ? null : current));
+      }
+    }
+    prevViewportSelectionRef.current = {
+      world: nextWorld,
+      island: selectedPlacementId,
+      biome: worldSelectedBiomeId,
+    };
+  }, [selectedPlacementId, worldSelectedBiomeId, worldSelectedPlacementIds]);
+
+  const editorActiveToolLabel = (() => {
+    if (activeTab === 'world') {
+      if (worldObjectMode) return `World objects · ${worldObjectMode}`;
+      if (worldNatureMode) return `Nature · ${worldNatureMode}`;
+      if (worldWaterDrawMode) return `Water · draw ${worldWaterDrawMode}`;
+      if (worldInfraDrawMode) return `Infrastructure · draw ${worldInfraDrawMode}`;
+      if (worldBiomeDrawMode) return `Biomes · ${worldBiomeDrawMode}`;
+      if (worldInteractionMode === 'sculpt') return `Sculpt · ${worldBrush.tool}`;
+      if (worldInteractionMode === 'pan') return 'Hand (Pan)';
+      return 'Camera';
+    }
+    if (activeTab === 'island') return `Island · ${islandTool}`;
+    if (activeTab === 'glb') return 'GLB viewer';
+    if (activeTab === 'oak') return 'Oak Studio';
+    if (activeTab === 'variants') return 'Variants';
+    if (activeTab === 'foundation') return 'Asset Library';
+    return 'Studio';
+  })();
+
+  const handleSceneSelect = (selection: SceneSelection) => {
+    setSceneSelection(selection);
+    updateEditorLayout({ leftDockOpen: true, rightDockOpen: true, rightDockTab: 'inspector' });
+    switch (selection.kind) {
+      case 'world-placement':
+        setWorldSelectedPlacementIds([selection.id]);
+        if (activeTab !== 'world') handleChangeTab('world');
+        break;
+      case 'biome':
+        setWorldSelectedBiomeId(selection.id);
+        if (activeTab !== 'world') handleChangeTab('world');
+        break;
+      case 'world-island':
+      case 'river':
+      case 'lake':
+      case 'world-road':
+      case 'world-barrier':
+      case 'world-layer':
+        if (activeTab !== 'world') handleChangeTab('world');
+        break;
+      case 'island':
+        handleSelectIsland(selection.id);
+        break;
+      case 'island-placement':
+        setSelectedPlacementId(selection.id);
+        break;
+      case 'island-road':
+      case 'island-barrier':
+        break;
+    }
+  };
+
+  const openSceneHierarchy = () =>
+    updateEditorLayout({ leftDockOpen: true, leftDockView: 'scene' });
+  const openEditorTools = () =>
+    updateEditorLayout({ leftDockOpen: true, leftDockView: 'tools' });
+
+  const openEditorBottomDock = (tab: BottomDockTab) => {
+    updateEditorLayout({ bottomDockTab: tab, bottomDockOpen: true });
+  };
+
+  const editorMenus: EditorMenuGroup[] = [
+    {
+      id: 'file',
+      label: 'File',
+      items: [
+        {
+          id: 'new-world',
+          label: 'New / Open World…',
+          onSelect: () => {
+            void refreshSavedWorldsList();
+            setIsNewWorldWizardOpen(true);
+          },
+        },
+        {
+          id: 'save-world',
+          label: 'Save World',
+          disabled: editorSaveStatus.state === 'saving',
+          onSelect: () => {
+            void handleSaveWorldNow();
+          },
+        },
+        {
+          id: 'island-2d',
+          label: '2D Island Editor…',
+          separatorBefore: true,
+          onSelect: () => setIsShapeEditor2DOpen(true),
+        },
+        {
+          id: 'export-import',
+          label: 'Export / Import…',
+          onSelect: () => setIsWorldExportOpen(true),
+        },
+        {
+          id: 'snapshot',
+          label: 'Snapshot PNG',
+          separatorBefore: true,
+          onSelect: () => {
+            void handleCaptureScreenshot();
+          },
+        },
+      ],
+    },
+    {
+      id: 'edit',
+      label: 'Edit',
+      items: [
+        {
+          id: 'undo-world',
+          label: 'Undo World Edit',
+          shortcut: 'Ctrl/Cmd+Z',
+          disabled: !editorHistory.canUndo,
+          onSelect: handleUndoWorld,
+        },
+        {
+          id: 'redo-world',
+          label: 'Redo World Edit',
+          shortcut: 'Ctrl/Cmd+Shift+Z',
+          disabled: !editorHistory.canRedo,
+          onSelect: handleRedoWorld,
+        },
+      ],
+    },
+    {
+      id: 'view',
+      label: 'View',
+      items: [
+        {
+          id: 'toggle-left',
+          label: 'Toggle Left Dock',
+          onSelect: () => updateEditorLayout({ leftDockOpen: !editorLayout.leftDockOpen }),
+        },
+        {
+          id: 'toggle-right',
+          label: 'Toggle Right Dock',
+          onSelect: () => updateEditorLayout({ rightDockOpen: !editorLayout.rightDockOpen }),
+        },
+        {
+          id: 'toggle-bottom',
+          label: 'Toggle Bottom Dock',
+          onSelect: () => updateEditorLayout({ bottomDockOpen: !editorLayout.bottomDockOpen }),
+        },
+        {
+          id: 'toggle-ground',
+          label: 'Toggle Ground',
+          separatorBefore: true,
+          onSelect: handleToggleGround,
+        },
+        {
+          id: 'toggle-grid',
+          label: 'Toggle Grid',
+          onSelect: handleToggleGrid,
+        },
+        {
+          id: 'center-camera',
+          label: 'Center Camera',
+          onSelect: handleResetView,
+        },
+        {
+          id: 'camera-perspective',
+          label: 'Camera: 3D Perspective',
+          separatorBefore: true,
+          onSelect: () => handleSelectWorldCameraPreset('perspective'),
+        },
+        {
+          id: 'camera-top-3d',
+          label: 'Camera: Top 3D',
+          onSelect: () => handleSelectWorldCameraPreset('top-3d'),
+        },
+        {
+          id: 'camera-top-2d',
+          label: 'Camera: Top 2D',
+          onSelect: () => handleSelectWorldCameraPreset('top-2d'),
+        },
+        {
+          id: 'camera-game',
+          label: 'Camera: Game Camera',
+          onSelect: () => handleSelectWorldCameraPreset('game'),
+        },
+      ],
+    },
+    {
+      id: 'world',
+      label: 'World',
+      items: [
+        {
+          id: 'world-new',
+          label: 'New / Open World…',
+          onSelect: () => {
+            void refreshSavedWorldsList();
+            setIsNewWorldWizardOpen(true);
+          },
+        },
+        {
+          id: 'world-save',
+          label: 'Save World',
+          disabled: editorSaveStatus.state === 'saving',
+          onSelect: () => {
+            void handleSaveWorldNow();
+          },
+        },
+        {
+          id: 'world-2d',
+          label: '2D Island Editor…',
+          onSelect: () => setIsShapeEditor2DOpen(true),
+        },
+        {
+          id: 'world-export',
+          label: 'Export / Import…',
+          onSelect: () => setIsWorldExportOpen(true),
+        },
+        {
+          id: 'world-migrate',
+          label: 'Migrate Active V7 Island',
+          separatorBefore: true,
+          onSelect: () => {
+            void handleMigrateActiveV7ToWorld();
+          },
+        },
+      ],
+    },
+    {
+      id: 'tools',
+      label: 'Tools',
+      items: [
+        {
+          id: 'tool-command-palette',
+          label: 'Command Palette…',
+          shortcut: 'Ctrl+K',
+          onSelect: () => setIsCommandPaletteOpen(true),
+        },
+        ...(
+          (['world', 'studio', 'oak', 'variants', 'glb'] as SidebarTabId[]).filter(
+            (tab) => tab !== 'oak' || (assetType === 'tree' && species === 'oak'),
+          )
+        ).map((tab, idx) => ({
+          id: `tool-${tab}`,
+          label:
+            tab === 'oak'
+              ? 'Asset Lab: Oak Studio'
+              : tab === 'studio'
+                ? 'Asset Lab: Generator'
+                : tab === 'variants'
+                  ? 'Asset Lab: Variants'
+                  : tab === 'glb'
+                    ? 'Asset Lab: GLB'
+                    : 'World Studio',
+          separatorBefore: idx === 0,
+          onSelect: () => handleChangeTab(tab),
+        })),
+        {
+          id: 'tool-foundation-checks',
+          label: 'Run Foundation Checks',
+          separatorBefore: true,
+          disabled: isVerifying,
+          onSelect: handleRunVerification,
+        },
+      ],
+    },
+    {
+      id: 'window',
+      label: 'Window',
+      items: [
+        {
+          id: 'window-left',
+          label: 'Left Dock',
+          onSelect: () => updateEditorLayout({ leftDockOpen: !editorLayout.leftDockOpen }),
+        },
+        {
+          id: 'window-right',
+          label: 'Right Dock',
+          onSelect: () => updateEditorLayout({ rightDockOpen: !editorLayout.rightDockOpen }),
+        },
+        {
+          id: 'window-bottom',
+          label: 'Bottom Dock',
+          onSelect: () => updateEditorLayout({ bottomDockOpen: !editorLayout.bottomDockOpen }),
+        },
+        ...EDITOR_LAYOUT_PRESETS.map((preset, index) => ({
+          id: `layout-${preset.id}`,
+          label: `Layout: ${preset.label}`,
+          checked: editorLayout.preset === preset.id,
+          separatorBefore: index === 0,
+          onSelect: () => applyEditorLayoutPreset(preset.id),
+        })),
+        {
+          id: 'window-reset',
+          label: 'Reset Layout',
+          separatorBefore: true,
+          onSelect: () => applyEditorLayoutPreset('default'),
+        },
+      ],
+    },
+    {
+      id: 'help',
+      label: 'Help',
+      items: [
+        {
+          id: 'help-shortcuts',
+          label: 'Keyboard Shortcuts…',
+          onSelect: () => openEditorBottomDock('shortcuts'),
+        },
+        {
+          id: 'help-metrics',
+          label: 'Measured baseline: 59.3 FPS · p95 16.8 ms',
+          disabled: true,
+          separatorBefore: true,
+        },
+      ],
+    },
+  ];
+
   return (
-    <div className="grid h-dvh min-h-[620px] grid-cols-[340px_minmax(0,1fr)] bg-[#101713] text-[#edf4e9] max-md:min-h-0 max-md:grid-cols-1 max-md:grid-rows-[minmax(0,1fr)_auto]">
-      <Sidebar
-        assetType={assetType}
+    <>
+      <EditorShell
+        leftDockOpen={editorLayout.leftDockOpen}
+        rightDockOpen={editorLayout.rightDockOpen}
+        bottomDockOpen={editorLayout.bottomDockOpen}
+        leftDockWidth={editorLayout.leftDockWidth}
+        rightDockWidth={editorLayout.rightDockWidth}
+        bottomDockHeight={editorLayout.bottomDockHeight}
+        onResizeLeftDock={(width) => updateEditorLayout({ leftDockWidth: width })}
+        onResizeRightDock={(width) => updateEditorLayout({ rightDockWidth: width })}
+        onResizeBottomDock={(height) => updateEditorLayout({ bottomDockHeight: height })}
+        onViewportDragOver={handleMainDragOver}
+        onViewportDragLeave={handleMainDragLeave}
+        onViewportDrop={handleMainDrop}
+        menuBar={
+          <EditorMenuBar
+            menus={editorMenus}
+            projectName={editorProject.metadata.name}
+            saveLabel={editorSaveLabel}
+            isDirty={editorIsDirty}
+          />
+        }
+        topToolbar={
+          <TopToolbar
+            canUndo={editorHistory.canUndo}
+            canRedo={editorHistory.canRedo}
+            onUndo={handleUndoWorld}
+            onRedo={handleRedoWorld}
+            onSave={() => {
+              void handleSaveWorldNow();
+            }}
+            saveDisabled={editorSaveStatus.state === 'saving'}
+            onNewWorld={() => {
+              void refreshSavedWorldsList();
+              setIsNewWorldWizardOpen(true);
+            }}
+            onOpenWorld={() => {
+              void refreshSavedWorldsList();
+              setIsNewWorldWizardOpen(true);
+            }}
+            onOpen2DIslands={() => setIsShapeEditor2DOpen(true)}
+            onOpenExport={() => setIsWorldExportOpen(true)}
+            onSnapshot={() => {
+              void handleCaptureScreenshot();
+            }}
+            showGround={showGround}
+            groundLabel={
+              activeTab === 'island' ||
+              activeTab === 'world' ||
+              metrics.modeLabel.startsWith('Island') ||
+              metrics.modeLabel.startsWith('World')
+                ? 'Water'
+                : 'Ground'
+            }
+            groundSurface={
+              activeTab === 'world' || metrics.modeLabel.startsWith('World')
+                ? ((void worldVersion, worldStoreRef.current!.getProject().settings.ground.surface) ?? 'auto')
+                : activeTab === 'island' || metrics.modeLabel.startsWith('Island')
+                  ? (islandConfig.ground?.surface ?? 'auto')
+                  : studioGroundSettings.surface
+            }
+            onChangeGroundSurface={handleChangeViewportGroundSurface}
+            showGrid={showGrid}
+            onToggleGround={handleToggleGround}
+            onToggleGrid={handleToggleGrid}
+            onCenterCamera={handleResetView}
+          />
+        }
+        workspaceBar={
+          <WorkspaceBar
+            activeTab={activeTab}
+            worldInspectorSection={worldInspectorSection}
+            onOpenAssetLab={() => {
+              if (
+                activeTab !== 'studio' &&
+                activeTab !== 'oak' &&
+                activeTab !== 'variants' &&
+                activeTab !== 'glb'
+              ) {
+                handleChangeTab('studio');
+              }
+              updateEditorLayout({ leftDockOpen: true, leftDockView: 'tools' });
+            }}
+            onOpenCharacters={() => {
+              handleChangeTab('characters');
+              updateEditorLayout({ leftDockOpen: true, leftDockView: 'tools' });
+            }}
+            onSelectWorldWorkspace={(workspace: WorldTaskWorkspaceId) => {
+              if (workspace === 'export') {
+                setIsWorldExportOpen(true);
+                return;
+              }
+              if (activeTab !== 'world') handleChangeTab('world');
+              switch (workspace) {
+                case 'world':
+                  setWorldInspectorSection('dims');
+                  break;
+                case 'terrain':
+                  setWorldInspectorSection('sculpt');
+                  updateEditorLayout({ leftDockOpen: true, leftDockView: 'tools' });
+                  break;
+                case 'water':
+                  setWorldInspectorSection('water');
+                  updateEditorLayout({ leftDockOpen: true, leftDockView: 'tools' });
+                  break;
+                case 'infrastructure':
+                  setWorldInspectorSection('roads');
+                  updateEditorLayout({ leftDockOpen: true, leftDockView: 'tools' });
+                  break;
+                case 'nature':
+                  setWorldInspectorSection('nature');
+                  updateEditorLayout({ leftDockOpen: true, leftDockView: 'tools' });
+                  break;
+                case 'objects':
+                  setWorldInspectorSection('objects');
+                  updateEditorLayout({ leftDockOpen: true, leftDockView: 'tools' });
+                  break;
+              }
+            }}
+            leftDockOpen={editorLayout.leftDockOpen}
+            rightDockOpen={editorLayout.rightDockOpen}
+            bottomDockOpen={editorLayout.bottomDockOpen}
+            onToggleLeftDock={() => updateEditorLayout({ leftDockOpen: !editorLayout.leftDockOpen })}
+            onToggleRightDock={() => updateEditorLayout({ rightDockOpen: !editorLayout.rightDockOpen })}
+            onToggleBottomDock={() => updateEditorLayout({ bottomDockOpen: !editorLayout.bottomDockOpen })}
+          />
+        }
+        rightDock={
+          <InspectorDock
+            project={editorProject}
+            island={activeIsland}
+            selection={sceneSelection}
+            selectedWorldPlacementIds={worldSelectedPlacementIds}
+            selectedIslandPlacementId={selectedPlacementId}
+            activeToolLabel={editorActiveToolLabel}
+            workspaceLabel={editorWorkspaceLabel}
+            rightDockTab={editorLayout.rightDockTab}
+            onChangeRightDockTab={(tab) => updateEditorLayout({ rightDockTab: tab })}
+            onOpenScene={openSceneHierarchy}
+            onOpenTools={openEditorTools}
+            metrics={metrics}
+            saveLabel={editorSaveLabel}
+            isDirty={editorIsDirty}
+            onAlignSelectedWorldPlacements={handleAlignSelectedWorldPlacementsToGround}
+            onDuplicateSelectedWorldPlacements={handleDuplicateSelectedWorldPlacements}
+            onDeleteSelectedWorldPlacements={handleDeleteSelectedWorldPlacements}
+            onDuplicateSelectedIslandPlacement={handleDuplicateSelectedIslandPlacement}
+            onDeleteSelectedIslandPlacement={handleDeleteSelectedIslandPlacement}
+            onDeleteWorldBiome={handleDeleteWorldBiome}
+            onUpdateWorldBiome={handleUpdateWorldBiome}
+            onDeleteWorldRiver={handleDeleteWorldRiver}
+            onDeleteWorldLake={handleDeleteWorldLake}
+            onDeleteWorldRoad={handleDeleteWorldRoad}
+            onDeleteWorldBarrier={handleDeleteWorldBarrier}
+            onUpdateWorldRiver={handleUpdateWorldRiver}
+            onUpdateWorldLake={handleUpdateWorldLake}
+            onUpdateWorldRoad={handleUpdateWorldRoad}
+            onUpdateWorldBarrier={handleUpdateWorldBarrier}
+            onToggleWorldLayerVisible={handleToggleWorldLayerVisible}
+            onToggleWorldLayerLocked={handleToggleWorldLayerLocked}
+            onDeleteIslandRoad={handleDeleteRoad}
+            onDeleteIslandBarrier={handleDeleteBarrier}
+            onFocusWorld={() => controllerRef.current?.focusWorldCenter()}
+            onFocusIsland={() => controllerRef.current?.focusIslandCenter()}
+            onOpenWorldWorkspace={() => handleChangeTab('world')}
+            onOpenIslandWorkspace={() => handleChangeTab('island')}
+          />
+        }
+        bottomDock={
+          <BottomDock
+            metrics={metrics}
+            project={editorProject}
+            saveLabel={editorSaveLabel}
+            isDirty={editorIsDirty}
+            historySnapshot={editorHistory}
+            islandUndoCount={islandHistory.length}
+            oakUndoCount={oakUndoStack.length}
+            oakRedoCount={oakRedoStack.length}
+            isExporting={isExporting}
+            isVerifying={isVerifying}
+            saveState={editorSaveStatus.state}
+            savedPresets={savedPresets}
+            customGlbs={customGlbs}
+            activeGlbId={activeGlbId}
+            onUndoWorld={handleUndoWorld}
+            onRedoWorld={handleRedoWorld}
+            onOpenAssetBrowser={() => updateEditorLayout({ leftDockOpen: true, leftDockView: 'assets' })}
+            onOpenExport={() => setIsWorldExportOpen(true)}
+            onRunVerification={handleRunVerification}
+            activeTab={editorLayout.bottomDockTab}
+            onChangeTab={(tab) => updateEditorLayout({ bottomDockTab: tab })}
+            onCollapse={() => updateEditorLayout({ bottomDockOpen: false })}
+          />
+        }
+        statusBar={
+          <StatusBar
+            workspaceLabel={editorWorkspaceLabel}
+            saveLabel={editorSaveLabel}
+            isDirty={editorIsDirty}
+            modeLabel={metrics.modeLabel}
+            selectionLabel={editorSelectionLabel}
+            fps={metrics.fps}
+            drawCalls={metrics.drawCalls}
+            visibleTriangles={metrics.visibleTriangles}
+            contextLost={contextLost}
+          />
+        }
+        leftDock={
+          <div className="flex h-full min-h-0 flex-col">
+            <div
+              className="flex h-9 shrink-0 items-center gap-1 border-b border-[#34443a] px-2"
+              role="tablist"
+              aria-label="Left dock panels"
+            >
+              {([
+                { id: 'scene', label: 'Scene' },
+                { id: 'assets', label: 'Assets' },
+                { id: 'tools', label: 'Tools' },
+              ] as const).map((tab) => (
+                <button
+                  key={tab.id}
+                  type="button"
+                  role="tab"
+                  aria-selected={editorLayout.leftDockView === tab.id}
+                  onClick={() =>
+                    updateEditorLayout({
+                      leftDockView: tab.id,
+                    })
+                  }
+                  className={`rounded-[5px] px-2 py-1 text-[10.5px] font-semibold transition-colors ${
+                    editorLayout.leftDockView === tab.id
+                      ? 'bg-[#2c3c2c] text-[#e8ffd4]'
+                      : 'text-[#9bada0] hover:bg-[#1d2a22] hover:text-[#edf4e9]'
+                  }`}
+                >
+                  {tab.label}
+                </button>
+              ))}
+            </div>
+            <div className="min-h-0 flex-1">
+              {editorLayout.leftDockView === 'scene' ? (
+                <SceneHierarchy
+                  project={editorProject}
+                  island={activeIsland}
+                  activeTab={activeTab}
+                  activeToolLabel={editorActiveToolLabel}
+                  selection={sceneSelection}
+                  selectedWorldPlacementIds={worldSelectedPlacementIds}
+                  selectedIslandPlacementId={selectedPlacementId}
+                  selectedBiomeId={worldSelectedBiomeId}
+                  onSelect={handleSceneSelect}
+                />
+              ) : editorLayout.leftDockView === 'assets' ? (
+                <AssetBrowser
+                  savedPresets={savedPresets}
+                  customGlbs={customGlbs}
+                  activeGlbId={activeGlbId}
+                  activeIslandPresetId={islandActivePresetId}
+                  onLoadPreset={(id) => {
+                    const entry = savedPresets.find((p) => p.id === id);
+                    if (entry) handleLoadLocalPreset(entry);
+                  }}
+                  onPaintPresetInWorld={(id) => {
+                    setWorldNatureBrush((prev) => ({ ...prev, presetId: id }));
+                    handleSetWorldNatureMode('paint');
+                    setWorldInspectorSection('nature');
+                    if (activeTab !== 'world') handleChangeTab('world');
+                  }}
+                  onDeletePreset={handleDeleteLocalPreset}
+                  onImportPresetFile={(file) => {
+                    void handleImportPresetFile(file);
+                  }}
+                  onAddStarterAssets={handleAddStarterAssets}
+                  onImportGlbFiles={(files) => {
+                    void handleImportGlbFiles(files);
+                  }}
+                  onSelectGlb={(id) => {
+                    handleSelectGlb(id);
+                    if (activeTab !== 'glb') handleChangeTab('glb');
+                  }}
+                  onSaveGlbToLibrary={(id) => handleSaveGlbToLibrary(false, id)}
+                  onDeleteGlb={handleDeleteGlb}
+                  onPlaceWorldObjectTemplate={(templateId) => {
+                    setWorldObjectActiveTemplateId(templateId);
+                    handleSetWorldObjectMode('place');
+                    setWorldInspectorSection('objects');
+                    if (activeTab !== 'world') handleChangeTab('world');
+                  }}
+                  onPaintWorldNatureItem={(presetId) => {
+                    setWorldNatureBrush((prev) => ({ ...prev, presetId }));
+                    handleSetWorldNatureMode('paint');
+                    setWorldInspectorSection('nature');
+                    if (activeTab !== 'world') handleChangeTab('world');
+                  }}
+                />
+              ) : (
+          <Sidebar
+            embedded
+            hideTabStrip
+            assetType={assetType}
         species={species}
         bushSpecies={bushSpecies}
         flowerSpecies={flowerSpecies}
@@ -4240,6 +4984,13 @@ export default function App() {
         glbAnimPlaying={glbAnimPlaying}
         glbWireframe={glbWireframe}
         glbShowBounds={glbShowBounds}
+        glbShowSkeleton={glbShowSkeleton}
+        glbPlaybackSpeed={glbPlaybackSpeed}
+        glbLoopMode={glbLoopMode}
+        glbCrossfadeSec={glbCrossfadeSec}
+        getGlbAnimationProgress={() =>
+          controllerRef.current?.getGlbAnimationProgress() ?? { time: 0, duration: 0 }
+        }
         onImportGlbFiles={handleImportGlbFiles}
         onSelectGlb={handleSelectGlb}
         onDeleteGlb={handleDeleteGlb}
@@ -4249,6 +5000,28 @@ export default function App() {
         onToggleGlbPlay={handleToggleGlbPlay}
         onToggleGlbWireframe={handleToggleGlbWireframe}
         onToggleGlbBounds={handleToggleGlbBounds}
+        onToggleGlbSkeleton={() => {
+          const next = !glbShowSkeleton;
+          setGlbShowSkeleton(next);
+          controllerRef.current?.setGlbSkeletonVisible(next);
+        }}
+        onChangeGlbSpeed={(speed) => {
+          setGlbPlaybackSpeed(speed);
+          controllerRef.current?.setGlbPlaybackSpeed(speed);
+        }}
+        onChangeGlbLoopMode={(mode) => {
+          setGlbLoopMode(mode);
+          controllerRef.current?.setGlbLoopMode(mode);
+        }}
+        onChangeGlbCrossfade={(sec) => {
+          setGlbCrossfadeSec(sec);
+          controllerRef.current?.setGlbCrossfadeSec(sec);
+        }}
+        onSeekGlbTime={(timeSec) => controllerRef.current?.seekGlbAnimation(timeSec)}
+        onPlayGlbExternalClip={(clip) => {
+          setGlbAnimPlaying(true);
+          controllerRef.current?.playGlbExternalClip(clip, true);
+        }}
         onSaveGlbToLibrary={handleSaveGlbToLibrary}
         islandRoads={islandRoads}
         islandBarriers={islandBarriers}
@@ -4298,6 +5071,12 @@ export default function App() {
         onOpenIslandShapeEditor2D={() => setIsShapeEditor2DOpen(true)}
         onOpenWorldExportDialog={() => setIsWorldExportOpen(true)}
         onChangeWorldResolution={handleChangeWorldResolution}
+        onChangeWorldGroundSettings={(nextGround) => {
+          const store = worldStoreRef.current;
+          if (!store) return;
+          store.updateGroundSettings(nextGround);
+          syncViewportWithWorldStore({ resetCamera: false });
+        }}
         onSaveWorldNow={() => {
           void handleSaveWorldNow();
         }}
@@ -4329,6 +5108,8 @@ export default function App() {
         worldBarrierClosed={worldBarrierClosed}
         worldBridgeOverWater={worldBridgeOverWater}
         worldInfraReport={worldInfraReport}
+        worldInspectorSection={worldInspectorSection}
+        onChangeWorldInspectorSection={setWorldInspectorSection}
         onSetWorldInfraDrawMode={handleSetWorldInfraDrawMode}
         onChangeWorldRoadStyle={setWorldRoadStyle}
         onChangeWorldRoadWidth={setWorldRoadWidth}
@@ -4395,15 +5176,14 @@ export default function App() {
         onDuplicateSelectedWorldPlacements={handleDuplicateSelectedWorldPlacements}
         onDeleteSelectedWorldPlacements={handleDeleteSelectedWorldPlacements}
         onClearWorldObjects={handleClearWorldObjects}
-      />
-
-      <main
-        onDragOver={handleMainDragOver}
-        onDragLeave={handleMainDragLeave}
-        onDrop={handleMainDrop}
-        className="relative min-h-0 min-w-0 max-md:order-1 max-md:row-start-1 max-md:min-h-[42vh]"
-      >
-        <canvas ref={canvasRef} className="absolute inset-0 block h-full w-full touch-none" />
+          />
+              )}
+            </div>
+          </div>
+        }
+        viewport={
+          <>
+            <canvas ref={canvasRef} className="absolute inset-0 block h-full w-full touch-none" />
         <WorldToolbar
           visible={activeTab === 'world' || metrics.modeLabel.startsWith('World')}
           interactionMode={worldInteractionMode}
@@ -4411,38 +5191,20 @@ export default function App() {
           brush={worldBrush}
           protection={worldProtection}
           activeLockWarning={worldLockWarning}
-          canUndo={(void worldVersion, worldStoreRef.current!.getHistorySnapshot().canUndo)}
-          canRedo={worldStoreRef.current!.getHistorySnapshot().canRedo}
           onChangeInteractionMode={handleChangeWorldInteractionMode}
           onSelectCameraPreset={handleSelectWorldCameraPreset}
+          onZoomIn={() => controllerRef.current?.zoomCamera('in')}
+          onZoomOut={() => controllerRef.current?.zoomCamera('out')}
           onChangeBrush={setWorldBrush}
-          onUndo={handleUndoWorld}
-          onRedo={handleRedoWorld}
         />
         <ViewportOverlay
-          statusLabel={metrics.statusLabel}
-          showGround={showGround}
-          showGrid={showGrid}
-          groundSurface={
-            activeTab === 'world' || metrics.modeLabel.startsWith('World')
-              ? ((void worldVersion, worldStoreRef.current!.getProject().settings.ground.surface) ?? 'auto')
-              : activeTab === 'island' || metrics.modeLabel.startsWith('Island')
-                ? (islandConfig.ground?.surface ?? 'auto')
-                : studioGroundSettings.surface
-          }
-          isIslandMode={activeTab === 'island' || metrics.modeLabel.startsWith('Island')}
-          isWorldMode={activeTab === 'world' || metrics.modeLabel.startsWith('World')}
-          isGlbMode={activeTab === 'glb' || metrics.modeLabel === 'GLB Viewer'}
           isDraggingGlb={isDraggingGlb}
           toastMessage={toastMessage}
           contextLost={contextLost}
-          onToggleGround={handleToggleGround}
-          onChangeGroundSurface={handleChangeViewportGroundSurface}
-          onToggleGrid={handleToggleGrid}
-          onCenterCamera={handleResetView}
-          onCaptureScreenshot={handleCaptureScreenshot}
         />
-      </main>
+          </>
+        }
+      />
 
       <NewWorldWizard
         isOpen={isNewWorldWizardOpen}
@@ -4521,6 +5283,254 @@ export default function App() {
         onVerifyExports={handleVerifyWorldExports}
         onRunMemoryDiagnostics={handleRunWorldMemoryDiagnostics}
       />
-    </div>
+
+      <CommandPalette
+        open={isCommandPaletteOpen}
+        onClose={() => setIsCommandPaletteOpen(false)}
+        commands={[
+          {
+            id: 'cmd-save-world',
+            label: 'Save World',
+            category: 'File',
+            shortcut: 'Ctrl+S',
+            disabled: editorSaveStatus.state === 'saving',
+            run: () => {
+              void handleSaveWorldNow();
+            },
+          },
+          {
+            id: 'cmd-new-open-world',
+            label: 'New / Open World…',
+            category: 'File',
+            run: () => {
+              void refreshSavedWorldsList();
+              setIsNewWorldWizardOpen(true);
+            },
+          },
+          {
+            id: 'cmd-export-import',
+            label: 'Export / Import World…',
+            category: 'File',
+            run: () => setIsWorldExportOpen(true),
+          },
+          {
+            id: 'cmd-2d-islands',
+            label: 'Open 2D Island Editor…',
+            category: 'World',
+            run: () => setIsShapeEditor2DOpen(true),
+          },
+          {
+            id: 'cmd-undo-world',
+            label: 'Undo World Edit',
+            category: 'Edit',
+            shortcut: 'Ctrl+Z',
+            disabled: !editorHistory.canUndo,
+            run: handleUndoWorld,
+          },
+          {
+            id: 'cmd-redo-world',
+            label: 'Redo World Edit',
+            category: 'Edit',
+            shortcut: 'Ctrl+Shift+Z',
+            disabled: !editorHistory.canRedo,
+            run: handleRedoWorld,
+          },
+          {
+            id: 'cmd-toggle-ground',
+            label: showGround ? 'Hide Water / Ground' : 'Show Water / Ground',
+            category: 'View',
+            run: handleToggleGround,
+          },
+          {
+            id: 'cmd-toggle-grid',
+            label: showGrid ? 'Hide Grid' : 'Show Grid',
+            category: 'View',
+            run: handleToggleGrid,
+          },
+          {
+            id: 'cmd-tool-hand',
+            label: 'World Tool: Hand (Pan)',
+            category: 'Camera',
+            run: () => {
+              if (activeTab !== 'world') handleChangeTab('world');
+              handleChangeWorldInteractionMode('pan');
+            },
+          },
+          {
+            id: 'cmd-tool-orbit',
+            label: 'World Tool: Camera (Orbit)',
+            category: 'Camera',
+            run: () => {
+              if (activeTab !== 'world') handleChangeTab('world');
+              handleChangeWorldInteractionMode('camera');
+            },
+          },
+          {
+            id: 'cmd-center-camera',
+            label: 'Center / Frame Camera',
+            category: 'Camera',
+            run: handleResetView,
+          },
+          {
+            id: 'cmd-zoom-in',
+            label: 'Zoom In',
+            category: 'Camera',
+            run: () => controllerRef.current?.zoomCamera('in'),
+          },
+          {
+            id: 'cmd-zoom-out',
+            label: 'Zoom Out',
+            category: 'Camera',
+            run: () => controllerRef.current?.zoomCamera('out'),
+          },
+          {
+            id: 'cmd-snapshot-png',
+            label: 'Capture Snapshot PNG',
+            category: 'View',
+            run: () => {
+              void handleCaptureScreenshot();
+            },
+          },
+          {
+            id: 'cmd-cam-perspective',
+            label: 'Camera: 3D Perspective',
+            category: 'Camera',
+            run: () => handleSelectWorldCameraPreset('perspective'),
+          },
+          {
+            id: 'cmd-cam-top-3d',
+            label: 'Camera: Top 3D',
+            category: 'Camera',
+            run: () => handleSelectWorldCameraPreset('top-3d'),
+          },
+          {
+            id: 'cmd-cam-top-2d',
+            label: 'Camera: Top 2D',
+            category: 'Camera',
+            run: () => handleSelectWorldCameraPreset('top-2d'),
+          },
+          {
+            id: 'cmd-cam-game',
+            label: 'Camera: Game Camera',
+            category: 'Camera',
+            run: () => handleSelectWorldCameraPreset('game'),
+          },
+          {
+            id: 'cmd-ws-world',
+            label: 'Workspace: World',
+            category: 'Workspace',
+            run: () => {
+              if (activeTab !== 'world') handleChangeTab('world');
+              setWorldInspectorSection('dims');
+            },
+          },
+          {
+            id: 'cmd-ws-terrain',
+            label: 'Workspace: Terrain (Sculpt)',
+            category: 'Workspace',
+            run: () => {
+              if (activeTab !== 'world') handleChangeTab('world');
+              setWorldInspectorSection('sculpt');
+              updateEditorLayout({ leftDockOpen: true, leftDockView: 'tools' });
+            },
+          },
+          {
+            id: 'cmd-ws-water',
+            label: 'Workspace: Water',
+            category: 'Workspace',
+            run: () => {
+              if (activeTab !== 'world') handleChangeTab('world');
+              setWorldInspectorSection('water');
+              updateEditorLayout({ leftDockOpen: true, leftDockView: 'tools' });
+            },
+          },
+          {
+            id: 'cmd-ws-infra',
+            label: 'Workspace: Infrastructure',
+            category: 'Workspace',
+            run: () => {
+              if (activeTab !== 'world') handleChangeTab('world');
+              setWorldInspectorSection('roads');
+              updateEditorLayout({ leftDockOpen: true, leftDockView: 'tools' });
+            },
+          },
+          {
+            id: 'cmd-ws-nature',
+            label: 'Workspace: Nature',
+            category: 'Workspace',
+            run: () => {
+              if (activeTab !== 'world') handleChangeTab('world');
+              setWorldInspectorSection('nature');
+              updateEditorLayout({ leftDockOpen: true, leftDockView: 'tools' });
+            },
+          },
+          {
+            id: 'cmd-ws-objects',
+            label: 'Workspace: Objects',
+            category: 'Workspace',
+            run: () => {
+              if (activeTab !== 'world') handleChangeTab('world');
+              setWorldInspectorSection('objects');
+              updateEditorLayout({ leftDockOpen: true, leftDockView: 'tools' });
+            },
+          },
+          {
+            id: 'cmd-ws-asset-lab',
+            label: 'Workspace: Asset Lab',
+            category: 'Workspace',
+            run: () => {
+              handleChangeTab('studio');
+              updateEditorLayout({ leftDockOpen: true, leftDockView: 'tools' });
+            },
+          },
+          {
+            id: 'cmd-ws-characters',
+            label: 'Workspace: Characters Studio',
+            category: 'Workspace',
+            run: () => {
+              handleChangeTab('characters');
+              updateEditorLayout({ leftDockOpen: true, leftDockView: 'tools' });
+            },
+          },
+          {
+            id: 'cmd-run-foundation-checks',
+            label: 'Run Foundation Checks',
+            category: 'World',
+            disabled: isVerifying,
+            run: handleRunVerification,
+          },
+          {
+            id: 'cmd-dock-scene',
+            label: 'Left Dock: Scene Hierarchy',
+            category: 'Dock',
+            run: () => updateEditorLayout({ leftDockOpen: true, leftDockView: 'scene' }),
+          },
+          {
+            id: 'cmd-dock-assets',
+            label: 'Left Dock: Asset Browser',
+            category: 'Dock',
+            run: () => updateEditorLayout({ leftDockOpen: true, leftDockView: 'assets' }),
+          },
+          {
+            id: 'cmd-dock-tools',
+            label: 'Left Dock: Tools',
+            category: 'Dock',
+            run: () => updateEditorLayout({ leftDockOpen: true, leftDockView: 'tools' }),
+          },
+          {
+            id: 'cmd-dock-bottom',
+            label: editorLayout.bottomDockOpen ? 'Hide Bottom Dock' : 'Show Bottom Dock',
+            category: 'Dock',
+            run: () => updateEditorLayout({ bottomDockOpen: !editorLayout.bottomDockOpen }),
+          },
+          {
+            id: 'cmd-layout-reset',
+            label: 'Reset Editor Layout',
+            category: 'Dock',
+            run: () => applyEditorLayoutPreset('default'),
+          },
+        ] satisfies EditorCommand[]}
+      />
+    </>
   );
 }

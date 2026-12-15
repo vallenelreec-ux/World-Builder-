@@ -242,8 +242,12 @@ export class TerrainChunkManager {
 
   applyGroundSettings(settings: GroundTextureSettings): void {
     const prevCustom = this.groundSettings.surface !== 'auto';
+    const prevSnow = Boolean(this.groundSettings.mountainSnow);
+    const prevSnowH = this.groundSettings.mountainSnowHeight ?? 4.2;
     this.groundSettings = { ...settings };
     const nextCustom = this.groundSettings.surface !== 'auto';
+    const nextSnow = Boolean(this.groundSettings.mountainSnow);
+    const nextSnowH = this.groundSettings.mountainSnowHeight ?? 4.2;
     const resolved = resolveGroundSurface(this.groundSettings.surface, this.season);
     const repeatCount = Math.max(
       1,
@@ -261,7 +265,10 @@ export class TerrainChunkManager {
       this.terrainMaterial.roughness = this.groundSettings.roughness;
     }
 
-    if (prevCustom !== nextCustom && this.chunkEntries.size > 0) {
+    if (
+      (prevCustom !== nextCustom || prevSnow !== nextSnow || Math.abs(prevSnowH - nextSnowH) > 0.05) &&
+      this.chunkEntries.size > 0
+    ) {
       this.rebuildSpecificChunks(this.heightField.getChunkKeys());
     }
   }
@@ -420,6 +427,15 @@ export class TerrainChunkManager {
               }
               cTmp.lerp(cBiomeCol, biomeEval.totalCoverage);
             }
+          }
+        }
+
+        if (this.groundSettings.mountainSnow) {
+          const snowStart = this.groundSettings.mountainSnowHeight ?? 4.2;
+          if (relY > snowStart && normalY > 0.58) {
+            const snowAmt =
+              smoothstep(snowStart, snowStart + 2.4, relY) * smoothstep(0.58, 0.82, normalY);
+            cTmp.lerp(new THREE.Color('#eef5fb'), snowAmt * 0.94);
           }
         }
 

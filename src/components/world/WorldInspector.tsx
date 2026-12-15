@@ -1,4 +1,19 @@
 import React, { useMemo, useState } from 'react';
+import {
+  Activity,
+  AlignHorizontalJustifyCenter,
+  ArrowDown,
+  ArrowUp,
+  ArrowUpToLine,
+  CircleDot,
+  Equal,
+  Layers,
+  Minus,
+  Mountain,
+  Spline,
+  TrendingUp,
+  Waves,
+} from 'lucide-react';
 import { BIOME_PRESET_LIST, getBiomePresetSpec } from '../../biomes/BiomePresets';
 import {
   SCULPT_TOOL_CATALOG,
@@ -26,6 +41,7 @@ import type {
   BarrierStyleId,
   CustomGlbAssetInfo,
   GroundTextureId,
+  GroundTextureSettings,
   IslandBarrier,
   IslandOptimizationSettings,
   IslandPathPoint,
@@ -49,7 +65,22 @@ import type {
 import { estimateWorldMemory } from '../../world/WorldPresets';
 import type { WorldCameraPreset, WorldInteractionMode } from './WorldToolbar';
 
+export type WorldInspectorSectionId =
+  | 'sculpt'
+  | 'water'
+  | 'roads'
+  | 'biomes'
+  | 'nature'
+  | 'objects'
+  | 'guards'
+  | 'dims'
+  | 'layers'
+  | 'v7';
+
 interface WorldInspectorProps {
+  embeddedInShell?: boolean;
+  activeSection?: WorldInspectorSectionId;
+  onChangeSection?: (section: WorldInspectorSectionId) => void;
   project: WorldProject;
   saveStatus: WorldSaveStatus;
   isDirty: boolean;
@@ -74,6 +105,7 @@ interface WorldInspectorProps {
   onOpenIslandShapeEditor2D: () => void;
   onOpenExportDialog: () => void;
   onChangeWorldResolution: (res: TerrainResolution) => void;
+  onChangeGroundSettings?: (next: GroundTextureSettings) => void;
   onSaveWorldNow: () => void;
   onMigrateActiveV7ToWorld: () => void;
   onToggleLayerVisible: (layerId: string, visible: boolean) => void;
@@ -189,6 +221,22 @@ const btnBase =
 const btnPrimary =
   'rounded-[8px] border border-[#56744c] bg-[#2b4227] px-3 py-2 text-[12.5px] font-semibold text-[#e8ffd4] hover:border-[#a8d47b] cursor-pointer disabled:opacity-45';
 
+const SCULPT_TOOL_ICONS: Record<SculptToolId, React.ReactNode> = {
+  raise: <ArrowUp className="h-3.5 w-3.5 shrink-0" />,
+  lower: <ArrowDown className="h-3.5 w-3.5 shrink-0" />,
+  smooth: <Waves className="h-3.5 w-3.5 shrink-0" />,
+  flatten: <Equal className="h-3.5 w-3.5 shrink-0" />,
+  level: <Minus className="h-3.5 w-3.5 shrink-0" />,
+  'set-height': <ArrowUpToLine className="h-3.5 w-3.5 shrink-0" />,
+  noise: <Activity className="h-3.5 w-3.5 shrink-0" />,
+  terrace: <Layers className="h-3.5 w-3.5 shrink-0" />,
+  cliff: <TrendingUp className="h-3.5 w-3.5 shrink-0" />,
+  plateau: <AlignHorizontalJustifyCenter className="h-3.5 w-3.5 shrink-0" />,
+  ridge: <Spline className="h-3.5 w-3.5 shrink-0" />,
+  crater: <CircleDot className="h-3.5 w-3.5 shrink-0" />,
+  'mountain-stamp': <Mountain className="h-3.5 w-3.5 shrink-0" />,
+};
+
 export const WorldInspector: React.FC<WorldInspectorProps> = ({
   project,
   saveStatus,
@@ -214,6 +262,7 @@ export const WorldInspector: React.FC<WorldInspectorProps> = ({
   onOpenIslandShapeEditor2D,
   onOpenExportDialog,
   onChangeWorldResolution,
+  onChangeGroundSettings,
   onSaveWorldNow,
   onMigrateActiveV7ToWorld,
   onToggleLayerVisible,
@@ -309,10 +358,16 @@ export const WorldInspector: React.FC<WorldInspectorProps> = ({
   onDuplicateSelectedPlacements,
   onDeleteSelectedPlacements,
   onClearWorldObjects,
+  embeddedInShell = false,
+  activeSection,
+  onChangeSection,
 }) => {
-  const [openSection, setOpenSection] = useState<
-    'sculpt' | 'water' | 'roads' | 'biomes' | 'nature' | 'objects' | 'guards' | 'dims' | 'layers' | 'v7'
-  >('sculpt');
+  const [internalSection, setInternalSection] = useState<WorldInspectorSectionId>('sculpt');
+  const openSection = activeSection ?? internalSection;
+  const setOpenSection = (next: WorldInspectorSectionId) => {
+    setInternalSection(next);
+    onChangeSection?.(next);
+  };
   const [selectedRiverId, setSelectedRiverId] = useState<string | null>(null);
   const [selectedLakeId, setSelectedLakeId] = useState<string | null>(null);
   const [selectedRoadId, setSelectedRoadId] = useState<string | null>(null);
@@ -364,7 +419,8 @@ export const WorldInspector: React.FC<WorldInspectorProps> = ({
   return (
     <div className="space-y-3">
       {/* World Header Card */}
-      <div className="rounded-[10px] border border-[#34443a] bg-[#101913] p-3">
+      {!embeddedInShell && (
+        <div className="rounded-[10px] border border-[#34443a] bg-[#101913] p-3">
         <div className="flex items-start justify-between gap-2">
           <div className="min-w-0">
             <div className="truncate text-[14px] font-bold text-[#edf4e9]">
@@ -428,29 +484,37 @@ export const WorldInspector: React.FC<WorldInspectorProps> = ({
             Redo
           </button>
         </div>
-      </div>
+        </div>
+      )}
 
       {/* Collapsible Section Tabs */}
       <div className="grid grid-cols-5 gap-1 rounded-[9px] border border-[#34443a] bg-[#101913] p-1">
-        {(
-          [
-            ['sculpt', 'Sculpt'],
-            ['water', 'Water'],
-            ['roads', 'Roads'],
-            ['biomes', 'Biomes'],
-            ['nature', 'Nature'],
-            ['objects', 'Objects'],
-            ['guards', 'Guards'],
-            ['dims', 'Grid'],
-            ['layers', 'Layers'],
-            ['v7', 'V7'],
-          ] as const
+        {(embeddedInShell
+          ? ([
+              ['biomes', 'Biomes'],
+              ['guards', 'Guards'],
+              ['dims', 'Grid'],
+              ['layers', 'Layers'],
+              ['v7', 'V7'],
+            ] as const)
+          : ([
+              ['sculpt', 'Sculpt'],
+              ['water', 'Water'],
+              ['roads', 'Roads'],
+              ['biomes', 'Biomes'],
+              ['nature', 'Nature'],
+              ['objects', 'Objects'],
+              ['guards', 'Guards'],
+              ['dims', 'Grid'],
+              ['layers', 'Layers'],
+              ['v7', 'V7'],
+            ] as const)
         ).map(([id, label]) => (
           <button
             key={id}
             type="button"
             onClick={() => setOpenSection(id)}
-            className={`min-h-[40px] rounded-[6px] text-[11px] font-medium transition-colors cursor-pointer whitespace-nowrap ${
+            className={`min-h-[34px] rounded-[6px] text-[11px] font-medium transition-colors cursor-pointer whitespace-nowrap ${
               openSection === id
                 ? 'bg-[#263827] text-[#e8ffd4] border border-[#56744c]'
                 : 'text-[#a7b7a7] hover:text-[#edf4e9]'
@@ -464,35 +528,37 @@ export const WorldInspector: React.FC<WorldInspectorProps> = ({
       {/* Section: Sculpt Brushes */}
       {openSection === 'sculpt' && (
         <div className="space-y-3 rounded-[10px] border border-[#34443a] bg-[#101913] p-3">
-          <div className="flex items-center justify-between">
-            <h2 className="text-[12px] font-semibold tracking-wide text-[#a7b7a7]">
-              Pointer Interaction
-            </h2>
-            <div className="flex gap-1">
-              <button
-                type="button"
-                onClick={() => onChangeInteractionMode('camera')}
-                className={`min-h-[36px] rounded-[6px] px-2.5 text-[11.5px] font-semibold cursor-pointer ${
-                  interactionMode === 'camera'
-                    ? 'border border-[#a8d47b] bg-[#213325] text-[#e8ffd4]'
-                    : 'border border-[#34443a] bg-[#18231d] text-[#a7b7a7]'
-                }`}
-              >
-                Camera
-              </button>
-              <button
-                type="button"
-                onClick={() => onChangeInteractionMode('sculpt')}
-                className={`min-h-[36px] rounded-[6px] px-2.5 text-[11.5px] font-semibold cursor-pointer ${
-                  interactionMode === 'sculpt'
-                    ? 'border border-[#a8d47b] bg-[#364d2b] text-[#e8ffd4]'
-                    : 'border border-[#34443a] bg-[#18231d] text-[#a7b7a7]'
-                }`}
-              >
-                Sculpt
-              </button>
+          {!embeddedInShell && (
+            <div className="flex items-center justify-between">
+              <h2 className="text-[12px] font-semibold tracking-wide text-[#a7b7a7]">
+                Pointer Interaction
+              </h2>
+              <div className="flex gap-1">
+                <button
+                  type="button"
+                  onClick={() => onChangeInteractionMode('camera')}
+                  className={`min-h-[36px] rounded-[6px] px-2.5 text-[11.5px] font-semibold cursor-pointer ${
+                    interactionMode === 'camera'
+                      ? 'border border-[#a8d47b] bg-[#213325] text-[#e8ffd4]'
+                      : 'border border-[#34443a] bg-[#18231d] text-[#a7b7a7]'
+                  }`}
+                >
+                  Camera
+                </button>
+                <button
+                  type="button"
+                  onClick={() => onChangeInteractionMode('sculpt')}
+                  className={`min-h-[36px] rounded-[6px] px-2.5 text-[11.5px] font-semibold cursor-pointer ${
+                    interactionMode === 'sculpt'
+                      ? 'border border-[#a8d47b] bg-[#364d2b] text-[#e8ffd4]'
+                      : 'border border-[#34443a] bg-[#18231d] text-[#a7b7a7]'
+                  }`}
+                >
+                  Sculpt
+                </button>
+              </div>
             </div>
-          </div>
+          )}
 
           <div>
             <div className="mb-1.5 text-[12px] font-semibold text-[#a7b7a7]">Sculpt Brushes (13)</div>
@@ -507,13 +573,14 @@ export const WorldInspector: React.FC<WorldInspectorProps> = ({
                       onChangeBrush({ ...brush, tool: tool.id as SculptToolId });
                       if (interactionMode !== 'sculpt') onChangeInteractionMode('sculpt');
                     }}
-                    className={`min-h-[40px] rounded-[7px] border px-1.5 text-[11.5px] font-medium transition-colors cursor-pointer ${
+                    className={`inline-flex min-h-[38px] items-center justify-center gap-1 rounded-[7px] border px-1.5 text-[11px] font-medium transition-colors cursor-pointer ${
                       active
                         ? 'border-[#a8d47b] bg-[#2b4227] text-[#e8ffd4]'
                         : 'border-[#34443a] bg-[#18231d] text-[#d0ded0] hover:border-[#6f9456]'
                     }`}
                   >
-                    {tool.label}
+                    {SCULPT_TOOL_ICONS[tool.id as SculptToolId]}
+                    <span className="truncate">{tool.label}</span>
                   </button>
                 );
               })}
@@ -599,30 +666,136 @@ export const WorldInspector: React.FC<WorldInspectorProps> = ({
             )}
           </div>
 
-          <div className="border-t border-[#243229] pt-2.5">
-            <div className="mb-1.5 text-[12px] font-semibold text-[#a7b7a7]">Camera Presets</div>
+          {!embeddedInShell && (
+            <div className="border-t border-[#243229] pt-2.5">
+              <div className="mb-1.5 text-[12px] font-semibold text-[#a7b7a7]">Camera Presets</div>
+              <div className="grid grid-cols-2 gap-1.5">
+                {(
+                  [
+                    ['perspective', '3D Perspective'],
+                    ['top-3d', 'Top 3D'],
+                    ['top-2d', 'Top 2D'],
+                    ['game', 'Game Camera'],
+                  ] as const
+                ).map(([presetId, label]) => (
+                  <button
+                    key={presetId}
+                    type="button"
+                    onClick={() => onSelectCameraPreset(presetId)}
+                    className={`min-h-[38px] rounded-[7px] border text-[11.5px] font-medium cursor-pointer ${
+                      cameraPreset === presetId
+                        ? 'border-[#a8d47b] bg-[#213325] text-[#e8ffd4]'
+                        : 'border-[#34443a] bg-[#18231d] text-[#d0ded0]'
+                    }`}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
+
+          <div className="border-t border-[#243229] pt-2.5 space-y-2">
+            <div className="flex items-center justify-between">
+              <span className="text-[12px] font-semibold text-[#a7b7a7]">Mountain Snow &amp; Volcano</span>
+              <button
+                type="button"
+                aria-pressed={Boolean(project.settings.ground.mountainSnow)}
+                onClick={() =>
+                  onChangeGroundSettings?.({
+                    ...project.settings.ground,
+                    mountainSnow: !project.settings.ground.mountainSnow,
+                  })
+                }
+                className={`rounded-[6px] border px-2 py-0.5 text-[10.5px] font-semibold cursor-pointer ${
+                  project.settings.ground.mountainSnow
+                    ? 'border-[#9fd6ee] bg-[#16303b] text-[#e6f7ff]'
+                    : 'border-[#34443a] bg-[#18231d] text-[#a7b7a7]'
+                }`}
+              >
+                Snow: {project.settings.ground.mountainSnow ? 'ON' : 'OFF'}
+              </button>
+            </div>
+
+            {project.settings.ground.mountainSnow && (
+              <div>
+                <label className="mb-0.5 flex justify-between text-[11px] text-[#d9e5d5]">
+                  <span>Snow Line Height</span>
+                  <span className="font-mono-nums text-[#9fd6ee]">
+                    {(project.settings.ground.mountainSnowHeight ?? 4.2).toFixed(1)}m
+                  </span>
+                </label>
+                <input
+                  type="range"
+                  min={1.5}
+                  max={14}
+                  step={0.5}
+                  value={project.settings.ground.mountainSnowHeight ?? 4.2}
+                  onChange={(e) =>
+                    onChangeGroundSettings?.({
+                      ...project.settings.ground,
+                      mountainSnowHeight: Number(e.target.value),
+                    })
+                  }
+                  className="w-full accent-[#9fd6ee] cursor-pointer"
+                />
+              </div>
+            )}
+
             <div className="grid grid-cols-2 gap-1.5">
-              {(
-                [
-                  ['perspective', '3D Perspective'],
-                  ['top-3d', 'Top 3D'],
-                  ['top-2d', 'Top 2D'],
-                  ['game', 'Game Camera'],
-                ] as const
-              ).map(([presetId, label]) => (
-                <button
-                  key={presetId}
-                  type="button"
-                  onClick={() => onSelectCameraPreset(presetId)}
-                  className={`min-h-[38px] rounded-[7px] border text-[11.5px] font-medium cursor-pointer ${
-                    cameraPreset === presetId
-                      ? 'border-[#a8d47b] bg-[#213325] text-[#e8ffd4]'
-                      : 'border-[#34443a] bg-[#18231d] text-[#d0ded0]'
-                  }`}
-                >
-                  {label}
-                </button>
-              ))}
+              <button
+                type="button"
+                onClick={() =>
+                  onChangeGroundSettings?.({
+                    ...project.settings.ground,
+                    surface: 'lava',
+                    mountainSnow: false,
+                  })
+                }
+                className={`rounded-[7px] border py-1.5 text-[11px] font-medium cursor-pointer ${
+                  project.settings.ground.surface === 'lava'
+                    ? 'border-[#e85d22] bg-[#361c12] text-[#ffd7c2]'
+                    : 'border-[#34443a] bg-[#18231d] text-[#d0ded0]'
+                }`}
+              >
+                Lava Surface
+              </button>
+              <button
+                type="button"
+                onClick={() =>
+                  onChangeGroundSettings?.({
+                    ...project.settings.ground,
+                    surface: 'ash',
+                  })
+                }
+                className={`rounded-[7px] border py-1.5 text-[11px] font-medium cursor-pointer ${
+                  project.settings.ground.surface === 'ash'
+                    ? 'border-[#a8d47b] bg-[#26262a] text-[#edf4e9]'
+                    : 'border-[#34443a] bg-[#18231d] text-[#d0ded0]'
+                }`}
+              >
+                Volcanic Ash
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  onChangeBrush({ ...brush, tool: 'mountain-stamp' });
+                  if (interactionMode !== 'sculpt') onChangeInteractionMode('sculpt');
+                }}
+                className="rounded-[7px] border border-[#34443a] bg-[#18231d] py-1.5 text-[11px] font-medium text-[#d0ded0] hover:border-[#a8d47b] cursor-pointer"
+              >
+                Mountain Stamp
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  onChangeBrush({ ...brush, tool: 'crater' });
+                  if (interactionMode !== 'sculpt') onChangeInteractionMode('sculpt');
+                }}
+                className="rounded-[7px] border border-[#34443a] bg-[#18231d] py-1.5 text-[11px] font-medium text-[#d0ded0] hover:border-[#e85d22] cursor-pointer"
+              >
+                Volcano Crater
+              </button>
             </div>
           </div>
 
@@ -850,6 +1023,63 @@ export const WorldInspector: React.FC<WorldInspectorProps> = ({
                       onChange={(e) => onUpdateRiver(activeRiver.id, { flowSpeed: Number(e.target.value) })}
                       className="w-full accent-[#45d1e6] cursor-pointer"
                     />
+                  </div>
+                </div>
+
+                <div>
+                  <label className="mb-0.5 flex justify-between text-[11px] text-[#c7d6c7]">
+                    <span>Water Level (Pull Water)</span>
+                    <span className="font-mono-nums text-[#6fd0c8]">
+                      {activeRiver.waterLevelOffset >= 0 ? '+' : ''}
+                      {activeRiver.waterLevelOffset.toFixed(2)}m
+                    </span>
+                  </label>
+                  <input
+                    type="range"
+                    min={-1.2}
+                    max={1.2}
+                    step={0.05}
+                    value={activeRiver.waterLevelOffset}
+                    onChange={(e) =>
+                      onUpdateRiver(activeRiver.id, { waterLevelOffset: Number(e.target.value) })
+                    }
+                    className="w-full accent-[#45d1e6] cursor-pointer"
+                  />
+                  <div className="mt-1 grid grid-cols-3 gap-1">
+                    <button
+                      type="button"
+                      onClick={() =>
+                        onUpdateRiver(activeRiver.id, {
+                          waterLevelOffset: Math.max(-1.2, +(activeRiver.waterLevelOffset - 0.2).toFixed(2)),
+                        })
+                      }
+                      className="rounded border border-[#34443a] bg-[#18231d] py-1 text-[10.5px] text-[#c7d6c7] hover:border-[#45d1e6] cursor-pointer"
+                    >
+                      Lower -0.2m
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        onUpdateRiver(activeRiver.id, {
+                          carveTerrain: true,
+                          waterLevelOffset: 0.05,
+                        })
+                      }
+                      className="rounded border border-[#45d1e6]/50 bg-[#163640] py-1 text-[10.5px] font-medium text-[#d9fbff] cursor-pointer"
+                    >
+                      Fill Water
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        onUpdateRiver(activeRiver.id, {
+                          waterLevelOffset: Math.min(1.2, +(activeRiver.waterLevelOffset + 0.2).toFixed(2)),
+                        })
+                      }
+                      className="rounded border border-[#34443a] bg-[#18231d] py-1 text-[10.5px] text-[#c7d6c7] hover:border-[#45d1e6] cursor-pointer"
+                    >
+                      Pull +0.2m
+                    </button>
                   </div>
                 </div>
               </div>

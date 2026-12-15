@@ -528,3 +528,254 @@ Added canonical V7 regression fixture `/tests/fixtures/v7-baseline-sample.json` 
 | Standalone boundary (zero Shattered World coupling) | PASS | Phase 10 decoupling checks + `SHATTERED-WORLD-IMPORT-CONTRACT.md` |
 
 **Phase 11 complete.** All roadmap phases `0` → `11` are now implemented and verified. Remaining work is optional release polish (Android on-device profiling, chunk code-splitting to address the `>500 kB` Vite chunk warning, and `__dirname` → `import.meta.dirname` in `vite.config.ts`).
+
+## Phase V9-UI-0 — Audit & Baseline (`2026-12-14`)
+
+### 1. Deliverables
+- **`V9-EDITOR-UI-REDESIGN.md`** copied into the repository from the owner-supplied plan.
+- **`V9-UI-AUDIT.md` (new):** reality-check of the plan against the current codebase — measured file sizes, real DOM inventory (`7` top tabs, `10` world inspector tabs, `3` dialogs, `8` shortcut groups), storage inventory, controller API list, risk register (`R1`–`R9`), nine approved plan corrections, and the function-preservation checklist.
+- **`AGENTS.md`:** added §5 “V9 Editor UI Redesign Rules” (items `14`–`24`) covering phase order, UI-only boundary, single renderer, no fake UI data, no docking library, the `iwstudio-v9-editor-layout-v1` preference key, shortcut compatibility, the read-only `CommandHistory.getEntries()` requirement, regression scope, and the explicit commit/push policy.
+
+### 2. Gate Results
+- `npx tsc --noEmit`: exit `0`.
+- `npm run build`: exit `0` (`1,654.81 kB`, gzip `437.87 kB`, `904 ms`).
+- Regression sweep: `12/12` exit `0` (`v7-baseline`, `phase1` → `phase11`).
+- No `src/` file was modified during UI-0.
+
+### 3. Approved Plan Corrections
+1. Phases `0` → `11` are complete; do not hide Nature/Objects as “future”.
+2. Regression list expanded through `phase11`.
+3. No commit/push without explicit owner request.
+4. No third-party docking library in V9.0 (tabs + split + internal resize only).
+5. Separate layout key `iwstudio-v9-editor-layout-v1`.
+6. Keep both `Ctrl/Cmd+Y` and `Ctrl/Cmd+Shift+Z` for redo.
+7. History panel needs a separate read-only `CommandHistory.getEntries()` approval.
+8. Record FPS before/after (baseline `59.3` FPS, `p95` `16.8 ms`).
+9. Keep the plan copy in the repository and add the V9 governance section.
+
+---
+
+## Phase V9-UI-1 — Editor Shell (`2026-12-14`)
+
+### 1. Implemented Architecture & Files (additive UI only)
+- **`src/editor/shell/EditorShell.tsx` (new):** owns the logical regions (menu chrome, left/center/right row, optional bottom dock, status bar) and passes the existing viewport through untouched. No engine state, no second renderer.
+- **`src/editor/shell/EditorMenuBar.tsx` (new):** `File / Edit / View / World / Tools / Window / Help` menus wired to real handlers (`New/Open World`, `Save World`, `2D Island Editor`, `Export/Import`, `Snapshot PNG`, world undo/redo, camera presets, ground/grid toggles, dock toggles, workspace switching, shortcut reference).
+- **`src/editor/shell/TopToolbar.tsx` (new):** real global actions — `Undo`, `Redo`, `Save World`, `New World`, `Open World`, `2D Islands`, `Export / Import`, `Ground`, `Grid`, `Center`, `Snapshot`.
+- **`src/editor/shell/WorkspaceBar.tsx` (new):** workspace switching reuses the existing `SidebarTabId` set (`Studio`, `Oak Studio`, `Variants`, `GLB`, `Library`, `Island`, `World`) and exposes Left/Right/Bottom dock toggles.
+- **`src/editor/shell/StatusBar.tsx` (new):** save state, workspace, mode, selection, measured FPS, draw calls, triangles and WebGL context health.
+- **`src/editor/shell/ContextDock.tsx` (new):** right-dock context panel rendering real `WorldProject` and `BuildMetrics` values only. Inspector relocation is intentionally deferred to UI-3.
+- **`src/editor/shell/BottomDock.tsx` (new):** `Performance` / `World` / `Shortcuts` tabs; every value comes from live state or the implemented shortcut table.
+- **`src/components/Sidebar.tsx` (targeted, additive):** added optional `embedded` and `hideTabStrip` props so the unchanged sidebar body can live inside the shell dock while the Workspace Bar owns tab switching.
+- **`src/App.tsx` (targeted):** dock open/tab state, real menu definitions, shell slots, and the existing `Sidebar`, `canvas`, `WorldToolbar`, `ViewportOverlay` and three dialogs preserved.
+- **`AGENTS.md`, `V9-UI-AUDIT.md`:** governance section and UI-1 evidence added.
+
+### 2. Function-Preservation Verification (live DOM, Chromium)
+- `Studio`: `6` asset types, shape/appearance controls, generate/variants/LOD/forest/wind/export/save buttons all present.
+- `Oak Studio`: all `8` sections with `Lock` / `Randomize` / `Reset`, `Compare A vs B`, `Pin Baseline A`, exports present.
+- `Variants`: `5/10/20/50`, `subtle/balanced/expressive`, `Generate 10 Geometric Variants` present.
+- `GLB`: `Choose .GLB File`, `4` scale presets, wireframe/bounds/spin, frame, save & place, save to library present.
+- `Library`: save/import/place/load/delete and `Run Foundation Checks` present.
+- `Island`: `My Islands`, library components, `7` tools, `5` shapes, `8` ground surfaces, `4` LOD profiles, export/import present.
+- `World`: `New/Open`, `Save World`, `2D Islands`, `Export/Import`, `Undo`, `Redo`, and all `10` inspector tabs (`Sculpt`, `Water`, `Roads`, `Biomes`, `Nature`, `Objects`, `Guards`, `Grid`, `Layers`, `V7`) render in the live DOM.
+- Dialogs verified by opening through the new menu: `2D Island Shape Editor` and `World Export & Transfer` both opened and closed cleanly.
+- Dock toggles verified: Left off → canvas backing width `671` → `1121`; Left on → `1121` → `671`; no console errors.
+
+### 3. Measured Verification & Gate Results
+- **`npx tsc --noEmit`:** exit `0`.
+- **`npm run build`:** exit `0` — `dist/assets/index-B36ePdHR.js` **`1,675.27 kB`** (gzip **`442.51 kB`**) in **`575 ms`**, `dist/assets/index-*.css` `38.25 kB`. Bundle delta vs Phase 11: **`+20.46 kB`** raw / **`+4.64 kB`** gzip. The existing `>500 kB` Vite warning remains unchanged.
+- **Regression sweep:** **`12/12`** exit `0` (`v7-baseline`, `phase1` → `phase11`).
+- **Protected file:** `src/engine/IslandInfrastructure.ts` untouched (SHA-256 `2051ccc5cdaa67ae8b03804f6ac8ef59e4a276e2c3a555526a1ab6b737bb6735`).
+- **Live browser (PC Chromium, `http://localhost:3000`, viewport `912×599`, left dock open, right dock correctly hidden below `lg`):** `180` frames over `3,004 ms` → **`59.9` avg FPS**, avg frame **`16.69 ms`**, `p95` **`16.8 ms`**, worst **`33.3 ms`**; console errors **`0`**; canvas singleton intact.
+- **Right dock content check (live DOM at `912px`, hidden by responsive rule):** real project `Starter Twin Islands`, `256×256`, `2` islands, `13` layers, FPS/draw-call/triangle counters.
+- **Status bar verified at `599px` viewport height:** visible at `y=571`, height `28`, `Saved · Studio · Single asset · No selection · 60.0 FPS · 6 draws · 22,522 tris · WebGL ready`.
+
+### 4. Deviations & Notes
+- The right-dock Inspector was **not** moved in UI-1. The existing `WorldInspector` remains fully reachable in the left dock; `ContextDock` shows real context data and states that inspector docking lands in UI-3. This keeps UI-1 additive and avoids touching the 2,660-line inspector before its dedicated phase.
+- Layout persistence, resizable panels and hiding/collapsing semantics beyond the three dock toggles are intentionally **not** implemented; they belong to UI-2.
+- No commit or push was performed (owner policy; V9 §20-3).
+
+**Phase V9-UI-1 complete.** Awaiting owner review before starting **Phase UI-2 (Docking & Layout Persistence)**.
+
+## Phase V9-UI-2 — Docking & Layout Persistence (`2026-12-14`)
+
+### 1. Implemented Architecture & Files (UI preferences only)
+- **`src/editor/shell/editorLayout.ts` (new):** single source of truth for the V9 layout preference — `EditorLayoutState`, `EDITOR_LAYOUT_LIMITS`, `DEFAULT_EDITOR_LAYOUT`, five presets (`default`, `wide-viewport`, `scene-editing`, `asset-work`, `diagnostics`), defensive `sanitizeEditorLayout()`, and `loadEditorLayout()` / `saveEditorLayout()` against the dedicated key **`iwstudio-v9-editor-layout-v1`**.
+- **`src/editor/shell/DockResizeHandle.tsx` (new):** reusable separator with pointer capture, `direction` sign, clamped min/max, keyboard resizing (`Arrow` keys, `Home` reset) and `role="separator"` + `aria-value*` metadata.
+- **`src/editor/shell/EditorShell.tsx` (extended):** Left/Right widths and Bottom height now come from the shell; vertical/horizontal resize handles sit on the real dock edges. Responsive behaviour is preserved via CSS variables (`md:w-[var(--left-dock-w)]`, `lg:w-[var(--right-dock-w)]`), so mobile still stacks and the right dock still hides below `lg`.
+- **`src/editor/shell/EditorMenuBar.tsx` (extended):** optional `checked` menu items with a check column, used by the layout preset entries.
+- **`src/App.tsx` (refactored UI state):** replaced the three standalone dock booleans plus the bottom-tab state with one persisted `EditorLayoutState`; added `updateEditorLayout()` (marks `preset: 'custom'`), `applyEditorLayoutPreset()`, and a `250 ms` debounced `localStorage` save. `Window` menu now exposes all five presets with checkmarks plus `Reset Layout`.
+- **No engine, store, save-format or `IndexedDB` file was touched.**
+
+### 2. Live Verification (Chromium, `http://localhost:3000`, viewport `1112×599`)
+- **Left dock keyboard resize:** `360 → 376 px`; persisted after full reload (`leftDockWidth: 376`, `preset: "custom"`).
+- **Left dock pointer drag:** `360 → 560 px` (clamped at the configured maximum `560`).
+- **Bottom dock:** opened at `180 px`, keyboard-resized to `196 px`, persisted after reload; canvas height adjusted `338 → 318` correctly.
+- **Diagnostics preset:** Left `320`, Right `260`, Bottom `260` open, `preset: "diagnostics"`.
+- **Asset Work preset:** Left `480`, Right `260`, Bottom closed, `preset: "asset-work"`.
+- **Reset Layout:** back to Left `360`, Right `292`, Bottom closed, `preset: "default"`.
+- **Hide/show persistence:** Left dock hidden (`leftDockOpen: false`) survived a reload; restoring it returned the sidebar and canvas sizing without errors.
+- **World data integrity:** status bar stayed `Saved` through every layout change; project name, island/placement counts and save state unchanged; layout code only calls `localStorage`.
+- **Console errors:** `0` in every run.
+
+### 3. Measured Verification & Gate Results
+- **`npx tsc --noEmit`:** exit `0`.
+- **`npm run build`:** exit `0` — `dist/assets/index-DI0UrCVf.js` **`1,680.47 kB`** (gzip **`444.10 kB`**) in **`746 ms`**, CSS **`38.76 kB`**. Bundle delta vs UI-1: **`+5.20 kB`** raw / **`+1.59 kB`** gzip. The existing `>500 kB` Vite warning remains unchanged.
+- **Regression sweep:** **`12/12`** exit `0` (`v7-baseline`, `phase1` → `phase11`).
+- **Protected file:** `src/engine/IslandInfrastructure.ts` untouched (SHA-256 `2051ccc5cdaa67ae8b03804f6ac8ef59e4a276e2c3a555526a1ab6b737bb6735`).
+- **Live frame timing (180 frames, default layout restored):** `3,032 ms` → **`59.4` avg FPS**, avg frame **`16.84 ms`**, `p95` **`16.8 ms`**, worst **`33.3 ms`**.
+
+### 4. Notes
+- Right dock is only rendered at `≥1024 px`; its resize handle follows the same breakpoint. No panel can be hidden without a visible restore control (`Left`/`Right`/`Bottom` toggles + `Window` menu + `Reset Layout`).
+- Pointer drag and keyboard resize share one clamped setter, so layout values cannot escape the configured limits or corrupt the stored preference.
+- No commit or push was performed (owner policy; V9 §20-3).
+
+**Phase V9-UI-2 complete.** Awaiting owner review before starting **Phase UI-3 (Scene Hierarchy & Inspector)**.
+
+---
+
+## Phase V9-UI-3 — Scene Hierarchy & Inspector (`2026-12-14`)
+
+### 1. Implemented Architecture & Files (UI/selection layer only)
+- **`src/editor/shell/selectionModel.ts` (new):** unified `SceneSelection` (`{kind, id}`) for 12 real entity kinds (world islands, biomes, rivers, lakes, world roads/barriers, layers, world placements, V7 island project/placements/roads/barriers) plus `resolveSceneSelection()` which reads only `WorldProject` / `SavedIslandEntry` data and returns `null` for stale entities (no invented properties).
+- **`src/editor/shell/SceneHierarchy.tsx` (new):** Left Dock "Scene" view built from real project data — grouped sections (Islands/Biomes/Rivers/Lakes/Roads/Barriers/Objects/Layers for the world; Objects/Roads/Barriers for the active V7 island), collapsible groups, search (max 200 matched rows), category filters (All/Objects/Terrain/Water/Infra/Layers), 40-row paging per group, active-tool label, and row highlight driven by the real viewport selection states.
+- **`src/editor/shell/InspectorDock.tsx` (new):** Right Dock with `Inspector`/`Context` tabs. Inspector resolves the current `SceneSelection` and renders real properties; edits go exclusively through the existing approved handlers (`handleUpdateWorldBiome`, river/lake/road/barrier update+delete, layer visible/lock toggles, align/duplicate/delete world placements, duplicate/delete island placement, island road/barrier delete). Multi-selection (`>1` world placements) shows count + batch actions. Explicit "No selection" state shows the real active tool/workspace/project and shortcuts to Scene/Tools. The previous `ContextDock` content is preserved as the `Context` tab (`hideHeader` added).
+- **`src/editor/shell/editorLayout.ts` (extended):** persisted `leftDockView` (`scene`|`tools`, default `scene`) and `rightDockTab` (`inspector`|`context`, default `inspector`) inside the same `iwstudio-v9-editor-layout-v1` preference; presets `asset-work`/`diagnostics` set their views explicitly. Old stored preferences sanitize safely to the new defaults.
+- **`src/App.tsx` (wiring only):** one `sceneSelection` state; `handleSceneSelect` writes selection back into the existing viewport states (`setWorldSelectedPlacementIds`, `setSelectedPlacementId`, `setWorldSelectedBiomeId`, `handleSelectIsland`) and switches to the World workspace for world entities so highlights/gizmo sync; a change-detecting effect mirrors viewport-originated selection (placement click/place, island object pick, biome pick in `WorldInspector`) into `sceneSelection` without overriding hierarchy-only picks. Left Dock now has `Scene`/`Tools` tabs — `Tools` renders the untouched `Sidebar` (including `WorldInspector`) so no function is lost. `editorActiveToolLabel` derived from real mode/tool state.
+- **No engine, store, save-format or `IndexedDB` file was touched.** `WorldInspector` itself was not modified or duplicated.
+
+### 2. Live Verification (Chromium, `http://localhost:3000`, viewport `1112×599`)
+- **Hierarchy (real starter data):** `15` items — Islands `2`, Layers `13`, all other groups `0` (truthful for `Starter Twin Islands`).
+- **Hierarchy → Inspector:** clicking `West Island` highlighted the row (`aria-pressed`), switched workspace to `World`, and the Inspector showed `WORLD ISLAND · isl-3po-0002-ee1f` with real seed/position/boundary/coast values and `Frame world` actions.
+- **Layer selection + edit:** selecting `World Settings` layer showed real index/visible/locked/opacity; `Hide layer` → `Visible: No` + `Modified` chip (proof edits flow through the approved handler), restored with `Show layer`.
+- **Search/filter:** searching `West` left exactly `1` matching row; `Layers` filter showed exactly the `13` layer rows.
+- **No-selection state:** after reload the Inspector shows `No selection` + Active tool (`Studio`) with `Open Scene hierarchy` / `Open Tools` actions.
+- **Tools tab (no function loss):** `Tools` view renders the full existing `Sidebar`; with the World workspace active it shows `WorldInspector` (`256×256m · Seed #4812`, Sculpt/Water/Roads/Biomes sections). `Tools` persisted across reload (`leftDockView: "tools"`) and `Scene` restored it.
+- **Context tab:** Right Dock `Context` tab shows the preserved project/workspace/world/performance data.
+- **Console errors:** `0` in every run. Canvas singleton intact.
+
+### 3. Measured Verification & Gate Results
+- **`npx tsc --noEmit`:** exit `0`.
+- **`npm run build`:** exit `0` — `dist/assets/index-CoPxwsAu.js` **`1,708.68 kB`** (gzip **`450.19 kB`**) in **`488 ms`**, CSS **`40.57 kB`**. Bundle delta vs UI-2: **`+28.21 kB`** raw / **`+6.09 kB`** gzip (hierarchy + inspector + selection model). The existing `>500 kB` Vite warning remains unchanged.
+- **Regression sweep:** **`12/12`** exit `0` (`v7-baseline`, `phase1` → `phase11`).
+- **Protected file:** `src/engine/IslandInfrastructure.ts` untouched (SHA-256 `2051ccc5cdaa67ae8b03804f6ac8ef59e4a276e2c3a555526a1ab6b737bb6735`).
+- **Live frame timing (180 frames):** `2,983 ms` → **`60.3` avg FPS**, avg frame **`16.57 ms`**, `p95` **`16.7 ms`**, worst **`16.8 ms`**.
+
+### 4. Notes
+- Starter project contains no biomes/rivers/lakes/roads/placements, so those hierarchy groups are legitimately empty; their Inspector actions are wired to the same handlers used by `WorldInspector` and activate automatically when such entities exist.
+- Selecting island-project objects does not force a workspace switch (avoids stale-closure re-entry); the Inspector's `Island workspace` action performs the switch explicitly, while selection inside the Island workspace syncs the viewport ring immediately.
+- No commit or push was performed (owner policy; V9 §20-3).
+
+**Phase V9-UI-3 complete.** Awaiting owner review before starting **Phase UI-4 (Asset Browser)**.
+
+## Phase V9-UI-3.1 — Viewport & Header Deduplication Cleanup (`2026-12-14`)
+
+- **Reason:** Removed duplicate floating controls inside the 3D Viewport and redundant `Saved` badge observed after `UI-3` without losing any functionality.
+- **Changes:**
+  - [`src/editor/shell/TopToolbar.tsx`](src/editor/shell/TopToolbar.tsx): Added the `Floor` (`groundSurface`) selector and context-aware `Water`/`Ground` toggle label.
+  - [`src/components/ViewportOverlay.tsx`](src/components/ViewportOverlay.tsx): Removed the duplicate bottom button bar (`Water/Ground`, `Floor`, `Grid`, `Center`, `Snapshot PNG`) and bulky top-corner hint/status boxes; preserved toast messages, GLB drag-drop overlay, and WebGL context-lost overlay.
+  - [`src/components/world/WorldToolbar.tsx`](src/components/world/WorldToolbar.tsx): Removed duplicate `Undo`/`Redo` buttons (now exclusively in `TopToolbar`) and moved the bar to `top-2.5`.
+  - [`src/editor/shell/InspectorDock.tsx`](src/editor/shell/InspectorDock.tsx): Removed the duplicate `Saved` badge from the dock tab header (kept in `EditorMenuBar` and `StatusBar`).
+  - [`src/App.tsx`](src/App.tsx): Updated props passed to `TopToolbar`, `WorldToolbar`, and `ViewportOverlay`.
+- **Verification:** `npx tsc --noEmit` (exit `0`), `npm run build` (exit `0`, `dist/assets/index-BwOV8c4X.js` `1,705.42 kB`), and all `12/12` regression checks (`v7-baseline-check.ts`, `phase1`–`phase11`) passed with exit `0`.
+
+## Phase V9-UI-4 — Asset Browser (`2026-12-14`)
+
+### 1. Implemented Architecture & Files
+- **[`src/editor/shell/AssetBrowser.tsx`](src/editor/shell/AssetBrowser.tsx) (new):** Unified Asset Browser reading real data from `savedPresets`, `customGlbs`, `BUILTIN_OBJECT_TEMPLATES`, and `buildMergedNatureCatalog(savedPresets)` (starter entries).
+  - Supports `Grid` / `List` toggle, text search, category filter pills (`All`, `Presets`, `GLBs`, `Objects`, `Nature`) with real counts.
+  - Lightweight procedural badge/glyph previews with `40`-item paging (`Show more`) so large libraries never render all entries at once and never create extra WebGL contexts.
+  - Drag-and-drop and file-picker import wired only to supported operations (`.glb`/`.gltf` import via `onImportGlbFiles`, `.json` preset import via `onImportPresetFile`).
+  - Real per-item actions: `Load` / `Island` / `Del` for presets; `Inspect` / `To Lib` / `Del` for GLBs; `Place` for built-in objects; `Paint` for starter nature items.
+- **[`src/editor/shell/editorLayout.ts`](src/editor/shell/editorLayout.ts):** Added `'assets'` to `EditorLeftDockView` (`'scene' | 'assets' | 'tools'`) and pointed the `asset-work` preset to `leftDockView: 'assets'`.
+- **[`src/App.tsx`](src/App.tsx):** Added the `Assets` tab to the Left Dock tablist and wired `AssetBrowser` to existing handlers (`handleLoadLocalPreset`, `handleDeleteLocalPreset`, `handleImportPresetFile`, `handleAddStarterAssets`, `handleImportGlbFiles`, `handleSelectGlb`, `handleSaveGlbToLibrary`, `handleDeleteGlb`, `handleSetWorldObjectMode`, `handleSetWorldNatureMode`).
+
+### 2. Measured Verification & Gate Results
+- **`npx tsc --noEmit`:** exit `0`.
+- **`npm run build`:** exit `0` — `dist/assets/index-Ce7ikOVY.js` **`1,716.85 kB`** (gzip **`452.08 kB`**) in **`576 ms`**, CSS **`41.02 kB`**.
+- **Regression sweep (`tests/v7-baseline-check.ts`, `tests/phase1`–`phase11`):** **`12/12`** passed (exit `0`).
+- **Protected file:** `src/engine/IslandInfrastructure.ts` untouched.
+- **Commit/Push:** None (owner policy; `AGENTS.md` §24).
+
+**Phase V9-UI-4 complete.** Awaiting owner review before starting **Phase UI-5 (Workspaces)**.
+
+## Phase V9-UI-5 — Workspaces (`2026-12-14`)
+
+### 1. Implemented Architecture & Files
+- **[`src/components/world/WorldInspector.tsx`](src/components/world/WorldInspector.tsx):** Exported `WorldInspectorSectionId` and added optional controlled `activeSection` / `onChangeSection` props (with internal state fallback) so workspaces can switch the active world tool section without duplicating or rewriting `WorldInspector`.
+- **[`src/components/Sidebar.tsx`](src/components/Sidebar.tsx):** Added `worldInspectorSection` and `onChangeWorldInspectorSection` pass-through props to `WorldInspector`.
+- **[`src/editor/shell/WorkspaceBar.tsx`](src/editor/shell/WorkspaceBar.tsx):** Added the 6 V9 task Workspaces (`World`, `Terrain`, `Water`, `Infrastructure`, `Nature`, `Export`) alongside the existing Asset/Island workspaces (`Studio`, `Oak Studio`, `Variants`, `GLB`, `Library`, `Island`).
+- **[`src/App.tsx`](src/App.tsx):** Added `worldInspectorSection` state and `onSelectWorldWorkspace` handler (`World` → `dims`, `Terrain` → `sculpt`, `Water` → `water`, `Infrastructure` → `roads`, `Nature` → `nature`, `Export` → opens `WorldExportDialog`) without recreating the `WebGLRenderer` or losing unsaved edits.
+
+### 2. Measured Verification & Gate Results
+- **`npx tsc --noEmit`:** exit `0`.
+- **`npm run build`:** exit `0` — `dist/assets/index-DYRXYE_e.js` **`1,718.56 kB`** (gzip **`452.47 kB`**) in **`551 ms`**, CSS **`41.06 kB`**.
+- **Regression sweep (`tests/v7-baseline-check.ts`, `tests/phase1`–`phase11`):** **`12/12`** passed (exit `0`).
+- **Protected file:** `src/engine/IslandInfrastructure.ts` untouched.
+- **Commit/Push:** None (owner policy; `AGENTS.md` §24).
+
+**Phase V9-UI-5 complete.** Awaiting owner review before starting **Phase UI-6 (Command System)**.
+
+## Phase V9-UI-6 — Command System (`2026-12-14`)
+
+### 1. Implemented Architecture & Files
+- **[`src/editor/shell/commandRegistry.ts`](src/editor/shell/commandRegistry.ts) (new):** Defines `EditorCommand`, `normalizeShortcut`, `detectShortcutConflicts`, and `filterCommands`.
+- **[`src/editor/shell/CommandPalette.tsx`](src/editor/shell/CommandPalette.tsx) (new):** Accessible Command Palette dialog (`Ctrl/Cmd + K` and `Tools -> Command Palette…`) with live search, `ArrowUp`/`ArrowDown`/`Enter`/`Escape` keyboard navigation, category badges, shortcut display, and conflict indicators.
+- **[`src/App.tsx`](src/App.tsx):** Wired `Ctrl/Cmd + K` after the existing `INPUT`/`SELECT`/`TEXTAREA` guard (`AGENTS.md` §21), added `Command Palette…` to the `Tools` menu, and registered real commands backed by existing handlers (`Save World`, `New / Open World`, `Export / Import`, `2D Island Editor`, `Undo`/`Redo`, `Water/Ground`, `Grid`, `Center Camera`, `Snapshot PNG`, `Camera Presets`, `Workspaces`, and `Dock/Layout` toggles).
+
+### 2. Measured Verification & Gate Results
+- **`npx tsc --noEmit`:** exit `0`.
+- **`npm run build`:** exit `0` — `dist/assets/index-CNuKp2Gw.js` **`1,725.67 kB`** (gzip **`454.05 kB`**) in **`581 ms`**, CSS **`41.94 kB`**.
+- **Regression sweep (`tests/v7-baseline-check.ts`, `tests/phase1`–`phase11`):** **`12/12`** passed (exit `0`).
+- **Protected file:** `src/engine/IslandInfrastructure.ts` untouched.
+- **Commit/Push:** None (owner policy; `AGENTS.md` §24).
+
+**Phase V9-UI-6 complete.** Awaiting owner review before starting **Phase UI-7 (Bottom Dock & Diagnostics)**.
+
+## Phase V9-UI-7 — Bottom Dock & Diagnostics (`2026-12-14`)
+
+### 1. Implemented Architecture & Files
+- **[`src/editor/shell/editorDiagnosticsLog.ts`](src/editor/shell/editorDiagnosticsLog.ts) (new):** Bounded (`200`-entry) diagnostic ring buffer capturing real `console.warn`/`console.error`, `window` error/rejection events, and editor toast operations (`pushDiagnosticLog`), with subscription and clear support.
+- **[`src/editor/shell/BottomDock.tsx`](src/editor/shell/BottomDock.tsx) (extended):** Expanded to 7 real-data tabs: `Performance`, `Console`, `History`, `Jobs`, `Assets Ops`, `World`, and `Shortcuts`.
+  - `History` reads `CommandHistorySnapshot` (`undoCount`, `redoCount`, `undoLabel`, `redoLabel`) plus real Island/Oak undo counts without creating a parallel history or modifying `CommandHistory.ts` (`AGENTS.md` §22).
+  - `Jobs` reflects real `saveState`, `isExporting`, `isVerifying`, and `isDirty` states.
+  - `Assets Ops` displays real counts/memory/triangles for `savedPresets` and `customGlbs` with direct shortcuts to `Asset Browser` and `Export / Import`.
+- **[`src/editor/shell/editorLayout.ts`](src/editor/shell/editorLayout.ts):** Updated `isBottomDockTab` to accept all 7 tabs.
+- **[`src/App.tsx`](src/App.tsx):** Installed global diagnostics capture on mount, logged toast events into `editorDiagnosticsLog`, and wired all real state props to `BottomDock`.
+
+### 2. Measured Verification & Gate Results
+- **`npx tsc --noEmit`:** exit `0`.
+- **`npm run build`:** exit `0` — `dist/assets/index-BDDdynSi.js` **`1,732.97 kB`** (gzip **`455.67 kB`**) in **`582 ms`**, CSS **`42.21 kB`**.
+- **Regression sweep (`tests/v7-baseline-check.ts`, `tests/phase1`–`phase11`):** **`12/12`** passed (exit `0`).
+- **Protected file:** `src/engine/IslandInfrastructure.ts` untouched.
+- **Commit/Push:** None (owner policy; `AGENTS.md` §24).
+
+**Phase V9-UI-7 complete.** Awaiting owner review before starting **Phase UI-8 (Polish & Regression)**.
+
+## Phase V9-UI-8 — Polish & Regression (`2026-12-14`)
+
+### 1. Verification & Polish Scope
+- **[`tests/v9-ui-shell-check.ts`](tests/v9-ui-shell-check.ts) (new):** Automated verification covering `editorLayout.ts` (`iwstudio-v9-editor-layout-v1`, limits clamping, all `7` bottom tabs, `5` presets), `commandRegistry.ts` (conflict detection & filtering), `editorDiagnosticsLog.ts` (`200`-entry ring buffer & clear), `selectionModel.ts`, and the single `THREE.WebGLRenderer` invariant (`src/engine/LabViewportController.ts`).
+- **Protected Engine & Renderer Invariants:**
+  - `src/engine/IslandInfrastructure.ts` SHA-256 verified unchanged: `2051ccc5cdaa67ae8b03804f6ac8ef59e4a276e2c3a555526a1ab6b737bb6735`.
+  - Single `THREE.WebGLRenderer` verified at `src/engine/LabViewportController.ts:240`.
+
+### 2. Final Measured Gate Results
+- **`npx tsc --noEmit`:** exit `0`.
+- **`npm run build`:** exit `0` — `dist/assets/index-BDDdynSi.js` **`1,732.97 kB`** (gzip **`455.67 kB`**) in **`563 ms`**, CSS **`42.21 kB`**.
+- **V9 UI Shell Check (`tests/v9-ui-shell-check.ts`):** PASS (`4.83 ms`, exit `0`).
+- **V7 + V8 Regression Sweep (`tests/v7-baseline-check.ts`, `tests/phase1`–`phase11`):** **`12/12`** passed (exit `0`).
+- **Commit/Push:** None (owner policy; `AGENTS.md` §24).
+
+**Phase V9-UI-8 complete — V9 Editor UI Redesign (`UI-0` → `UI-8`) finished.**
+
+## Workspace Consolidation & World-First Cleanup (`2026-12-14`)
+
+- **Summary:** Consolidated the top workspace strip from `12` tabs into `8` focused workspaces (`World`, `Terrain`, `Water`, `Infrastructure`, `Nature`, `Objects`, `Export`, and `Asset Lab`) while keeping V7 engine/storage files and `IslandInfrastructure.ts` intact.
+- **Changes:**
+  - [`src/editor/shell/WorkspaceBar.tsx`](src/editor/shell/WorkspaceBar.tsx): Removed `Island` and `Library` from the primary bar, added `Objects`, and unified `Studio`/`Oak`/`Variants`/`GLB` under `Asset Lab`.
+  - [`src/components/Sidebar.tsx`](src/components/Sidebar.tsx): Added a compact `Generator | Oak | Variants | GLB` sub-switcher when `Asset Lab` is active in the embedded `Tools` dock.
+  - [`src/editor/shell/AssetBrowser.tsx`](src/editor/shell/AssetBrowser.tsx): Replaced `Island` preset action with `World` (paints directly in World Nature mode).
+  - [`src/editor/shell/BottomDock.tsx`](src/editor/shell/BottomDock.tsx): Added `Run Foundation Checks` button in `Jobs`.
+  - [`src/App.tsx`](src/App.tsx): Added `Ctrl/Cmd + S` save shortcut (with input guard), updated `Tools` menu and `CommandPalette`, and wired `Objects` + `Asset Lab` workspaces.
+  - [`src/engine/LabViewportController.ts`](src/engine/LabViewportController.ts) & [`src/components/world/WorldToolbar.tsx`](src/components/world/WorldToolbar.tsx): Enabled `zoomToCursor`, expanded World zoom/far/fog bounds, and added `Hand (Pan)` tool + `+`/`−` zoom buttons.
+- **Verification:** `npx tsc --noEmit` (exit `0`), `npm run build` (exit `0`, `1,737.29 kB`), `tests/v9-ui-shell-check.ts` (PASS, `4.88 ms`), and all `12/12` V7/V8 regression checks passed (exit `0`).

@@ -56,11 +56,20 @@ import type { ObjectTransformSettings } from '../scene/ObjectTransformController
 import { GlbViewerPanel } from './GlbViewerPanel';
 import { IslandBuilderPanel } from './IslandBuilderPanel';
 import { TreeStudioPanel, type CompareSnapshotInfo } from './TreeStudioPanel';
+import { CharactersStudioPanel } from './CharactersStudioPanel';
 import { VariationStudioPanel } from './VariationStudioPanel';
-import { WorldInspector } from './world/WorldInspector';
+import { WorldInspector, type WorldInspectorSectionId } from './world/WorldInspector';
 import type { WorldCameraPreset, WorldInteractionMode } from './world/WorldToolbar';
 
-export type SidebarTabId = 'studio' | 'oak' | 'variants' | 'glb' | 'foundation' | 'island' | 'world';
+export type SidebarTabId =
+  | 'studio'
+  | 'oak'
+  | 'variants'
+  | 'glb'
+  | 'characters'
+  | 'foundation'
+  | 'island'
+  | 'world';
 
 interface SidebarProps {
   assetType: AssetType;
@@ -205,6 +214,11 @@ interface SidebarProps {
   glbAnimPlaying: boolean;
   glbWireframe: boolean;
   glbShowBounds: boolean;
+  glbShowSkeleton?: boolean;
+  glbPlaybackSpeed?: number;
+  glbLoopMode?: 'repeat' | 'once';
+  glbCrossfadeSec?: number;
+  getGlbAnimationProgress?: () => { time: number; duration: number };
   onImportGlbFiles: (files: FileList | File[]) => void;
   onSelectGlb: (id: string) => void;
   onDeleteGlb: (id: string) => void;
@@ -214,6 +228,12 @@ interface SidebarProps {
   onToggleGlbPlay: () => void;
   onToggleGlbWireframe: () => void;
   onToggleGlbBounds: () => void;
+  onToggleGlbSkeleton?: () => void;
+  onChangeGlbSpeed?: (speed: number) => void;
+  onChangeGlbLoopMode?: (mode: 'repeat' | 'once') => void;
+  onChangeGlbCrossfade?: (sec: number) => void;
+  onSeekGlbTime?: (timeSec: number) => void;
+  onPlayGlbExternalClip?: (clip: import('three').AnimationClip) => void;
   onSaveGlbToLibrary: (placeOnIsland: boolean) => void;
   islandRoads: IslandRoad[];
   islandBarriers: IslandBarrier[];
@@ -260,6 +280,7 @@ interface SidebarProps {
   onOpenIslandShapeEditor2D: () => void;
   onOpenWorldExportDialog: () => void;
   onChangeWorldResolution: (res: TerrainResolution) => void;
+  onChangeWorldGroundSettings?: (next: import('../types/lab').GroundTextureSettings) => void;
   onSaveWorldNow: () => void;
   onMigrateActiveV7ToWorld: () => void;
   onToggleWorldLayerVisible: (layerId: string, visible: boolean) => void;
@@ -292,6 +313,8 @@ interface SidebarProps {
   worldBarrierClosed: boolean;
   worldBridgeOverWater: boolean;
   worldInfraReport: RoadBarrierSyncReport | null;
+  worldInspectorSection?: WorldInspectorSectionId;
+  onChangeWorldInspectorSection?: (section: WorldInspectorSectionId) => void;
   onSetWorldInfraDrawMode: (mode: 'road' | 'barrier' | null) => void;
   onChangeWorldRoadStyle: (style: RoadStyleId) => void;
   onChangeWorldRoadWidth: (width: number) => void;
@@ -364,6 +387,10 @@ interface SidebarProps {
   onDuplicateSelectedWorldPlacements: () => void;
   onDeleteSelectedWorldPlacements: () => void;
   onClearWorldObjects: () => void;
+  /** V9 shell: hide the internal tab strip (the shell Workspace Bar owns switching). */
+  hideTabStrip?: boolean;
+  /** V9 shell: render as a dock-embedded panel without the legacy page-level layout classes. */
+  embedded?: boolean;
 }
 
 const PALETTE_SWATCHES: Array<{ id: PaletteId; label: string; hex: string }> = [
@@ -407,22 +434,33 @@ export const Sidebar: React.FC<SidebarProps> = (props) => {
     'w-full rounded-[8px] border border-[#34443a] bg-[#101913] px-2.5 py-2 text-[13px] text-[#edf4e9] focus-visible:outline-2 focus-visible:outline-[#a8d47b]';
 
   return (
-    <aside className="flex flex-col overflow-y-auto border-r border-[#34443a] bg-[#18231d] p-4 max-md:order-2 max-md:row-start-2 max-md:max-h-[48dvh] max-md:border-r-0 max-md:border-t max-md:p-3.5">
-      <div className="mb-3 flex items-baseline justify-between gap-2">
-        <h1 className="m-0 text-[18px] font-bold tracking-tight text-[#edf4e9]">
-          Environment Asset Lab <span className="text-[#a8d47b]">V7</span>
-        </h1>
-        <span className="font-mono-nums text-[11px] text-[#a7b7a7]">v{GENERATOR_VERSION}</span>
-      </div>
-      <p className="mb-3 text-[12px] text-[#a7b7a7]">
-        Procedural nature assets · deterministic studio
-      </p>
+    <aside
+      className={
+        props.embedded
+          ? 'flex h-full min-h-0 w-full flex-col overflow-y-auto bg-[#18231d] p-3.5'
+          : 'flex flex-col overflow-y-auto border-r border-[#34443a] bg-[#18231d] p-4 max-md:order-2 max-md:row-start-2 max-md:max-h-[48dvh] max-md:border-r-0 max-md:border-t max-md:p-3.5'
+      }
+    >
+      {!props.hideTabStrip && (
+        <>
+          <div className="mb-3 flex items-baseline justify-between gap-2">
+            <h1 className="m-0 text-[18px] font-bold tracking-tight text-[#edf4e9]">
+              Environment Asset Lab <span className="text-[#a8d47b]">V7</span>
+            </h1>
+            <span className="font-mono-nums text-[11px] text-[#a7b7a7]">v{GENERATOR_VERSION}</span>
+          </div>
+          <p className="mb-3 text-[12px] text-[#a7b7a7]">
+            Procedural nature assets · deterministic studio
+          </p>
+        </>
+      )}
 
-      <div
-        className={`mb-4 grid gap-1 rounded-[10px] border border-[#34443a] bg-[#101913] p-1 ${
-          isOakSelected ? 'grid-cols-7' : 'grid-cols-6'
-        }`}
-      >
+      {!props.hideTabStrip && (
+        <div
+          className={`mb-4 grid gap-1 rounded-[10px] border border-[#34443a] bg-[#101913] p-1 ${
+            isOakSelected ? 'grid-cols-7' : 'grid-cols-6'
+          }`}
+        >
         <button
           type="button"
           onClick={() => props.onChangeTab('studio')}
@@ -502,7 +540,48 @@ export const Sidebar: React.FC<SidebarProps> = (props) => {
         >
           World
         </button>
-      </div>
+        </div>
+      )}
+
+      {props.hideTabStrip &&
+        (effectiveTab === 'studio' ||
+          effectiveTab === 'oak' ||
+          effectiveTab === 'variants' ||
+          effectiveTab === 'glb' ||
+          effectiveTab === 'characters') && (
+          <div
+            className={`mb-3 grid gap-1 rounded-[8px] border border-[#2c3b31] bg-[#101913] p-1 ${
+              isOakSelected ? 'grid-cols-5' : 'grid-cols-4'
+            }`}
+            role="tablist"
+            aria-label="Asset Lab tools"
+          >
+            {(
+              [
+                ['studio', 'Gen'],
+                ...(isOakSelected ? ([['oak', 'Oak']] as const) : []),
+                ['variants', 'Vars'],
+                ['glb', 'GLB'],
+                ['characters', 'Chars'],
+              ] as const
+            ).map(([tabId, label]) => (
+              <button
+                key={tabId}
+                type="button"
+                role="tab"
+                aria-selected={effectiveTab === tabId}
+                onClick={() => props.onChangeTab(tabId)}
+                className={`rounded-[6px] py-1 text-[11px] font-semibold transition-colors cursor-pointer whitespace-nowrap ${
+                  effectiveTab === tabId
+                    ? 'bg-[#2c3c2c] text-[#e8ffd4]'
+                    : 'text-[#9fb2a3] hover:text-[#edf4e9]'
+                }`}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+        )}
 
       {effectiveTab === 'studio' ? (
         <div>
@@ -1027,6 +1106,35 @@ export const Sidebar: React.FC<SidebarProps> = (props) => {
             </div>
           )}
         </div>
+      ) : effectiveTab === 'characters' ? (
+        <CharactersStudioPanel
+          customGlbs={props.customGlbs}
+          activeGlbId={props.activeGlbId}
+          glbScale={props.glbScale}
+          clipIndex={props.glbClipIndex}
+          animPlaying={props.glbAnimPlaying}
+          wireframe={props.glbWireframe}
+          showBounds={props.glbShowBounds}
+          showSkeleton={Boolean(props.glbShowSkeleton)}
+          playbackSpeed={props.glbPlaybackSpeed ?? 1}
+          loopMode={props.glbLoopMode ?? 'repeat'}
+          crossfadeSec={props.glbCrossfadeSec ?? 0.2}
+          getAnimationProgress={props.getGlbAnimationProgress ?? (() => ({ time: 0, duration: 0 }))}
+          onImportGlbFiles={props.onImportGlbFiles}
+          onSelectGlb={props.onSelectGlb}
+          onChangeScale={props.onChangeGlbScale}
+          onChangeClipIndex={props.onChangeGlbClipIndex}
+          onTogglePlay={props.onToggleGlbPlay}
+          onToggleWireframe={props.onToggleGlbWireframe}
+          onToggleBounds={props.onToggleGlbBounds}
+          onToggleSkeleton={props.onToggleGlbSkeleton ?? (() => {})}
+          onChangeSpeed={props.onChangeGlbSpeed ?? (() => {})}
+          onChangeLoopMode={props.onChangeGlbLoopMode ?? (() => {})}
+          onChangeCrossfade={props.onChangeGlbCrossfade ?? (() => {})}
+          onSeekTime={props.onSeekGlbTime ?? (() => {})}
+          onPlayExternalClip={props.onPlayGlbExternalClip ?? (() => {})}
+          onSaveToLibrary={() => props.onSaveGlbToLibrary(false)}
+        />
       ) : effectiveTab === 'glb' ? (
         <GlbViewerPanel
           glbs={props.customGlbs}
@@ -1128,6 +1236,9 @@ export const Sidebar: React.FC<SidebarProps> = (props) => {
         />
       ) : effectiveTab === 'world' ? (
         <WorldInspector
+          embeddedInShell={props.hideTabStrip}
+          activeSection={props.worldInspectorSection}
+          onChangeSection={props.onChangeWorldInspectorSection}
           project={props.worldProject}
           saveStatus={props.worldSaveStatus}
           isDirty={props.worldIsDirty}
@@ -1152,6 +1263,7 @@ export const Sidebar: React.FC<SidebarProps> = (props) => {
           onOpenIslandShapeEditor2D={props.onOpenIslandShapeEditor2D}
           onOpenExportDialog={props.onOpenWorldExportDialog}
           onChangeWorldResolution={props.onChangeWorldResolution}
+          onChangeGroundSettings={props.onChangeWorldGroundSettings}
           onSaveWorldNow={props.onSaveWorldNow}
           onMigrateActiveV7ToWorld={props.onMigrateActiveV7ToWorld}
           onToggleLayerVisible={props.onToggleWorldLayerVisible}
