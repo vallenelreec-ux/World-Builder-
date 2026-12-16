@@ -1,6 +1,10 @@
 import * as THREE from 'three';
 import { clone as skeletonClone } from 'three/examples/jsm/utils/SkeletonUtils.js';
-import { getCachedCustomGlb } from '../core/CustomGlbStorage';
+import { getCachedCustomGlb, listCachedCustomGlbs } from '../core/CustomGlbStorage';
+import { getAllStockAnimationClips } from '../characters/animationStockStorage';
+import { getCharacterProfile } from '../characters/characterProfiles';
+import { collectSkeletonNodeNames, isClipCompatibleWithSkeleton } from '../characters/sharedAnimations';
+import { classifyRig } from '../characters/rigClassification';
 import { MaterialManager } from '../core/MaterialManager';
 import { ResourceManager } from '../core/ResourceManager';
 import { createRng } from '../core/SeededRandom';
@@ -893,9 +897,42 @@ export class ChunkInstancer {
       holder.add(cloned);
 
       let mixer: THREE.AnimationMixer | undefined;
-      if (cached.animations.length > 0) {
+      const profile = preset.customGlbId ? getCharacterProfile(preset.customGlbId) : null;
+      const preferredName = profile?.defaultClipName ?? profile?.clipMap.idle;
+      let targetClip: THREE.AnimationClip | undefined = preferredName
+        ? cached.animations.find((c) => c.name === preferredName)
+        : undefined;
+      if (!targetClip && preferredName) {
+        const targetNodes = collectSkeletonNodeNames(cached.scene);
+        const rigKind = classifyRig(cached.scene).kind;
+        for (const { entry, clip } of getAllStockAnimationClips()) {
+          if (entry.name === preferredName && isClipCompatibleWithSkeleton(targetNodes, clip, rigKind)) {
+            targetClip = clip;
+            break;
+          }
+        }
+        if (!targetClip) {
+          for (const info of listCachedCustomGlbs()) {
+            const other = getCachedCustomGlb(info.id);
+            if (!other) continue;
+            const match = other.animations.find(
+              (c) =>
+                c.name === preferredName &&
+                isClipCompatibleWithSkeleton(targetNodes, c, rigKind),
+            );
+            if (match) {
+              targetClip = match;
+              break;
+            }
+          }
+        }
+      }
+      if (!targetClip && cached.animations.length > 0) {
+        targetClip = cached.animations[0];
+      }
+      if (targetClip) {
         mixer = new THREE.AnimationMixer(cloned);
-        mixer.clipAction(cached.animations[0]).play();
+        mixer.clipAction(targetClip).play();
       }
       return { node: holder, templateKey, mixer, animRoot: cloned, ownsMats, ownsGeos };
     }

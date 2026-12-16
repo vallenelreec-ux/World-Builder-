@@ -168,6 +168,7 @@ export class LabViewportController {
   private glbPreviewModel: THREE.Object3D | null = null;
   private glbBoxHelper: THREE.BoxHelper | null = null;
   private glbSkeletonHelper: THREE.SkeletonHelper | null = null;
+  private glbColliderHelper: THREE.Mesh | null = null;
   private glbMixer: THREE.AnimationMixer | null = null;
   private glbActiveAction: THREE.AnimationAction | null = null;
   private glbPreviewClonedMats: THREE.Material[] = [];
@@ -1254,6 +1255,12 @@ export class LabViewportController {
       this.glbRoot.remove(this.glbSkeletonHelper);
       this.glbSkeletonHelper = null;
     }
+    if (this.glbColliderHelper) {
+      this.glbColliderHelper.geometry.dispose();
+      (this.glbColliderHelper.material as THREE.Material).dispose();
+      this.glbRoot.remove(this.glbColliderHelper);
+      this.glbColliderHelper = null;
+    }
     if (this.glbBoxHelper) {
       this.glbBoxHelper.dispose();
       this.glbRoot.remove(this.glbBoxHelper);
@@ -1445,6 +1452,33 @@ export class LabViewportController {
     if (this.glbSkeletonHelper) {
       this.glbSkeletonHelper.visible = visible;
     }
+  }
+
+  setGlbColliderPreview(visible: boolean, radius: number, height: number): void {
+    if (!visible) {
+      if (this.glbColliderHelper) this.glbColliderHelper.visible = false;
+      return;
+    }
+    const r = Math.max(0.15, Math.min(4, radius));
+    const h = Math.max(r * 2 + 0.1, Math.min(10, height));
+    const cylH = Math.max(0.1, h - r * 2);
+    if (!this.glbColliderHelper) {
+      const geo = new THREE.CapsuleGeometry(r, cylH, 6, 16);
+      const mat = new THREE.MeshBasicMaterial({
+        color: '#6fd0c8',
+        wireframe: true,
+        transparent: true,
+        opacity: 0.55,
+      });
+      this.glbColliderHelper = new THREE.Mesh(geo, mat);
+      this.glbColliderHelper.userData.excludeFromExport = true;
+      this.glbRoot.add(this.glbColliderHelper);
+    } else {
+      this.glbColliderHelper.geometry.dispose();
+      this.glbColliderHelper.geometry = new THREE.CapsuleGeometry(r, cylH, 6, 16);
+    }
+    this.glbColliderHelper.position.set(0, h * 0.5, 0);
+    this.glbColliderHelper.visible = true;
   }
 
   setGlbPlaybackSpeed(speed: number): void {

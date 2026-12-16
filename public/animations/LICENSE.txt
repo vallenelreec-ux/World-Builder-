@@ -1,0 +1,18 @@
+Animation Library — License & Attribution
+==========================================
+
+86 humanoid animation clips stored in this folder (anim-*.json + index.json).
+
+Source clips:
+  Quaternius — Universal Animation Library (https://quaternius.com)
+  License: CC0 1.0 Universal (public domain dedication)
+  https://creativecommons.org/publicdomain/zero/1.0/
+
+Baked/retargeted JSON format:
+  polyfork.dev CDN — https://polyfork.dev/cdn/anim-index.json
+  The clips are retargeted to the standard Mixamo-named 22-bone humanoid skeleton
+  (Hips, Spine, Spine1, Spine2, Neck, Head, Left/Right Shoulder, Arm, ForeArm, Hand,
+   Left/Right UpLeg, Leg, Foot, ToeBase) at a baked hip height of 0.95 m.
+
+Fetched: 2026-12-16
+CC0 requires no attribution, this notice is kept for provenance.

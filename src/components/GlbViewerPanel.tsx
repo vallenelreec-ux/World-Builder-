@@ -1,4 +1,4 @@
-import React, { useRef } from 'react';
+import React, { useMemo, useRef } from 'react';
 import {
   Box,
   Download,
@@ -11,8 +11,14 @@ import {
   RotateCw,
   Trash2,
 } from 'lucide-react';
-import { formatBytes } from '../core/CustomGlbStorage';
+import { formatBytes, getCachedCustomGlb } from '../core/CustomGlbStorage';
 import { formatCount } from '../core/GeometryUtils';
+import {
+  RIG_KIND_LABELS,
+  RIG_KIND_ORDER,
+  classifyRig,
+  type CharacterRigInfo,
+} from '../characters/rigClassification';
 import type { CustomGlbAssetInfo } from '../types/lab';
 
 interface GlbViewerPanelProps {
@@ -66,6 +72,27 @@ export const GlbViewerPanel: React.FC<GlbViewerPanelProps> = ({
 }) => {
   const fileRef = useRef<HTMLInputElement>(null);
   const activeGlb = glbs.find((g) => g.id === activeGlbId) || null;
+
+  // Real skeleton-based separation of every stored GLB.
+  const rigById = useMemo(() => {
+    const map = new Map<string, CharacterRigInfo>();
+    for (const item of glbs) {
+      const loaded = getCachedCustomGlb(item.id);
+      if (loaded) map.set(item.id, classifyRig(loaded.scene));
+    }
+    return map;
+  }, [glbs]);
+
+  const rigGroups = useMemo(
+    () =>
+      RIG_KIND_ORDER.map((kind) => ({
+        kind,
+        items: glbs.filter((g) => (rigById.get(g.id)?.kind ?? 'prop') === kind),
+      })).filter((group) => group.items.length > 0),
+    [glbs, rigById],
+  );
+
+  const activeRig = activeGlb ? (rigById.get(activeGlb.id) ?? null) : null;
 
   const btnSm =
     'inline-flex items-center justify-center gap-1.5 rounded-[8px] border border-[#34443a] bg-[#202d25] px-2.5 py-1.5 text-[11.5px] font-medium text-[#edf4e9] transition-colors hover:border-[#4e6656] disabled:opacity-45 cursor-pointer whitespace-nowrap';
@@ -121,44 +148,62 @@ export const GlbViewerPanel: React.FC<GlbViewerPanelProps> = ({
         <div>
           <div className="mb-1.5 flex items-center justify-between text-[12px]">
             <span className="font-semibold text-[#a7b7a7]">Imported GLBs</span>
-            <span className="font-mono-nums text-[11px] text-[#a7b7a7]">{glbs.length}</span>
+            <span className="font-mono-nums text-[11px] text-[#a7b7a7]">
+              {glbs.length} · {rigGroups.length} skeleton groups
+            </span>
           </div>
-          <div className="max-h-[150px] space-y-1.5 overflow-y-auto pr-0.5">
-            {glbs.map((item) => {
-              const selected = item.id === activeGlb?.id;
-              return (
+          <div className="max-h-[260px] space-y-2 overflow-y-auto pr-0.5">
+            {rigGroups.map(({ kind, items }) => (
+              <div key={kind} className="space-y-1">
                 <div
-                  key={item.id}
-                  className={`flex items-center justify-between gap-2 rounded-[9px] border px-2.5 py-1.5 transition-colors ${
-                    selected
-                      ? 'border-[#a8d47b] bg-[#263628]'
-                      : 'border-[#34443a] bg-[#101913] hover:border-[#4e6656]'
+                  className={`flex items-center justify-between rounded-[6px] px-2 py-0.5 text-[10px] font-semibold uppercase tracking-[0.08em] ${
+                    kind === 'humanoid'
+                      ? 'bg-[#16281d] text-[#a8d47b]'
+                      : kind === 'animal'
+                        ? 'bg-[#2a2112] text-[#e2b86b]'
+                        : 'bg-[#18222a] text-[#9fb4c4]'
                   }`}
                 >
-                  <button
-                    type="button"
-                    onClick={() => onSelectGlb(item.id)}
-                    className="min-w-0 flex-1 text-left cursor-pointer"
-                  >
-                    <div className="truncate text-[12px] font-semibold text-[#edf4e9]">
-                      {item.name}
-                    </div>
-                    <div className="font-mono-nums text-[10.5px] text-[#a7b7a7]">
-                      {formatCount(item.triangles)} tris · {formatBytes(item.byteLength)}
-                      {item.animations.length > 0 ? ` · ${item.animations.length} anim` : ''}
-                    </div>
-                  </button>
-                  <button
-                    type="button"
-                    title="Delete GLB from browser storage"
-                    onClick={() => onDeleteGlb(item.id)}
-                    className="shrink-0 rounded-[6px] border border-[#34443a] bg-[#18231d] p-1.5 text-[#a7b7a7] hover:border-[#f28fad] hover:text-[#f28fad] cursor-pointer"
-                  >
-                    <Trash2 className="h-3.5 w-3.5" />
-                  </button>
+                  <span>{RIG_KIND_LABELS[kind]}</span>
+                  <span className="font-mono-nums">{items.length}</span>
                 </div>
-              );
-            })}
+                {items.map((item) => {
+                  const selected = item.id === activeGlb?.id;
+                  return (
+                    <div
+                      key={item.id}
+                      className={`flex items-center justify-between gap-2 rounded-[9px] border px-2.5 py-1.5 transition-colors ${
+                        selected
+                          ? 'border-[#a8d47b] bg-[#263628]'
+                          : 'border-[#34443a] bg-[#101913] hover:border-[#4e6656]'
+                      }`}
+                    >
+                      <button
+                        type="button"
+                        onClick={() => onSelectGlb(item.id)}
+                        className="min-w-0 flex-1 text-left cursor-pointer"
+                      >
+                        <div className="truncate text-[12px] font-semibold text-[#edf4e9]">
+                          {item.name}
+                        </div>
+                        <div className="font-mono-nums text-[10.5px] text-[#a7b7a7]">
+                          {formatCount(item.triangles)} tris · {formatBytes(item.byteLength)}
+                          {item.animations.length > 0 ? ` · ${item.animations.length} anim` : ''}
+                        </div>
+                      </button>
+                      <button
+                        type="button"
+                        title="Delete GLB from browser storage"
+                        onClick={() => onDeleteGlb(item.id)}
+                        className="shrink-0 rounded-[6px] border border-[#34443a] bg-[#18231d] p-1.5 text-[#a7b7a7] hover:border-[#f28fad] hover:text-[#f28fad] cursor-pointer"
+                      >
+                        <Trash2 className="h-3.5 w-3.5" />
+                      </button>
+                    </div>
+                  );
+                })}
+              </div>
+            ))}
           </div>
         </div>
       )}
@@ -174,6 +219,25 @@ export const GlbViewerPanel: React.FC<GlbViewerPanelProps> = ({
               className="w-full rounded-[8px] border border-[#34443a] bg-[#18231d] px-2.5 py-1.5 text-[12px] font-semibold text-[#edf4e9] focus-visible:outline-2 focus-visible:outline-[#a8d47b]"
             />
           </div>
+
+          {activeRig && (
+            <div
+              className={`flex items-center justify-between gap-2 rounded-[7px] border px-2.5 py-1.5 text-[11px] ${
+                activeRig.kind === 'humanoid'
+                  ? 'border-[#2a4a3a] bg-[#102019] text-[#a8d47b]'
+                  : activeRig.kind === 'animal'
+                    ? 'border-[#4a3d26] bg-[#1d180e] text-[#e2b86b]'
+                    : 'border-[#2f3c46] bg-[#121a20] text-[#9fb4c4]'
+              }`}
+            >
+              <span className="font-semibold">Skeleton: {RIG_KIND_LABELS[activeRig.kind]}</span>
+              <span className="font-mono-nums text-[10px]">
+                {activeRig.kind === 'prop'
+                  ? 'no character skeleton'
+                  : `${activeRig.humanoidBoneCount}/22 humanoid bones · ${activeRig.boneCount} joints`}
+              </span>
+            </div>
+          )}
 
           <div className="grid grid-cols-2 gap-1.5 font-mono-nums text-[11px]">
             <div className="rounded-[7px] border border-[#24322a] bg-[#151f19] p-2">
@@ -266,22 +330,31 @@ export const GlbViewerPanel: React.FC<GlbViewerPanelProps> = ({
               </span>
             </div>
             {activeGlb.animations.length > 0 ? (
-              <div className="flex gap-1.5">
-                <select
-                  value={clipIndex}
-                  onChange={(e) => onChangeClipIndex(parseInt(e.target.value, 10) || 0)}
-                  className="min-w-0 flex-1 rounded-[7px] border border-[#34443a] bg-[#18231d] px-2 py-1.5 text-[11.5px] text-[#edf4e9]"
-                >
-                  {activeGlb.animations.map((name, idx) => (
-                    <option key={`${idx}-${name}`} value={idx}>
-                      {name}
-                    </option>
-                  ))}
-                </select>
-                <button type="button" onClick={onTogglePlay} className={btnSm}>
-                  {animPlaying ? <Pause className="h-3.5 w-3.5" /> : <Play className="h-3.5 w-3.5" />}
-                  {animPlaying ? 'Pause' : 'Play'}
-                </button>
+              <div className="space-y-1.5">
+                <div className="flex gap-1.5">
+                  <select
+                    value={clipIndex}
+                    onChange={(e) => onChangeClipIndex(parseInt(e.target.value, 10) || 0)}
+                    className="min-w-0 flex-1 rounded-[7px] border border-[#34443a] bg-[#18231d] px-2 py-1.5 text-[11.5px] text-[#edf4e9]"
+                  >
+                    {activeGlb.animations.map((name, idx) => (
+                      <option key={`${idx}-${name}`} value={idx}>
+                        {name}
+                      </option>
+                    ))}
+                  </select>
+                  <button type="button" onClick={onTogglePlay} className={btnSm}>
+                    {animPlaying ? <Pause className="h-3.5 w-3.5" /> : <Play className="h-3.5 w-3.5" />}
+                    {animPlaying ? 'Pause' : 'Play'}
+                  </button>
+                </div>
+                {activeRig && activeRig.kind !== 'humanoid' && (
+                  <div className="rounded-[7px] border border-[#3a3222] bg-[#19150d] px-2.5 py-1.5 text-[10.5px] text-[#cdb387]">
+                    {activeRig.kind === 'animal'
+                      ? 'Animal rig: only its own compatible clips play — humanoid library clips are blocked.'
+                      : 'Scene/prop assembly: embedded clips below are the asset’s own; humanoid library clips are blocked.'}
+                  </div>
+                )}
               </div>
             ) : (
               <div className="rounded-[7px] border border-[#24322a] bg-[#151f19] px-2.5 py-1.5 text-[11px] text-[#8fa190]">

@@ -1,6 +1,24 @@
 import { buildZipBytes, crc32Bytes, readZipEntries, type ZipInputFile } from '../core/ZipArchive';
 import { HeightField } from '../terrain/HeightField';
 import { carveWaterFeaturesIntoHeightField } from '../water/RiverCarver';
+import type {
+  CharacterClipRole,
+  CharacterRole,
+} from '../characters/characterProfiles';
+import {
+  getCharacterProfile,
+  sanitizeProfileForRig,
+  type CharacterProfile,
+} from '../characters/characterProfiles';
+import { getCachedCustomGlb, listCachedCustomGlbs } from '../core/CustomGlbStorage';
+import { getAllStockAnimationClips } from '../characters/animationStockStorage';
+import { classifyRig, type CharacterRigKind } from '../characters/rigClassification';
+import {
+  classifyClipSkeleton,
+  collectSkeletonNodeNames,
+  isClipCompatibleWithSkeleton,
+  type ClipTrackSource,
+} from '../characters/sharedAnimations';
 import type { AssetPreset, GroundTextureSettings, IslandBarrier, IslandRoad, SeasonId } from '../types/lab';
 import type {
   BiomeDefinition,
@@ -56,6 +74,13 @@ export interface RuntimeAssetReference {
   glbByteLength?: number;
   glbCrc32?: number;
   preset?: AssetPreset;
+  characterProfile?: {
+    role: CharacterRole;
+    colliderRadius: number;
+    colliderHeight: number;
+    defaultClipName?: string;
+    clipMap: Partial<Record<CharacterClipRole, string>>;
+  };
 }
 
 export interface RuntimePackageManifest {
@@ -301,6 +326,68 @@ export async function exportGenericRuntimePackage(
     layerAllowsExport(layers, p.layerId, respectFlags),
   );
 
+  // Rig-aware profile gate: exported clip bindings can never pair humanoid clips
+  // with animal/prop rigs (or creature clips with humanoids), even from legacy profiles.
+  const sharedClipByKey = new Map<string, ClipTrackSource>();
+  for (const { entry, clip } of getAllStockAnimationClips()) {
+    const key = entry.name.trim().toLowerCase();
+    if (!sharedClipByKey.has(key)) sharedClipByKey.set(key, clip);
+  }
+  for (const info of listCachedCustomGlbs()) {
+    const loaded = getCachedCustomGlb(info.id);
+    if (!loaded) continue;
+    for (const clip of loaded.animations) {
+      const key = clip.name.trim().toLowerCase();
+      if (key && !sharedClipByKey.has(key)) sharedClipByKey.set(key, clip);
+    }
+  }
+  const profileGateCache = new Map<
+    string,
+    { rigKind: CharacterRigKind; isAllowed: (clipName: string) => boolean }
+  >();
+  const getProfileGate = (
+    glbId: string,
+    fallbackRigKind?: CharacterRigKind,
+  ): { rigKind: CharacterRigKind; isAllowed: (clipName: string) => boolean } => {
+    const cachedGate = profileGateCache.get(glbId);
+    if (cachedGate) return cachedGate;
+    const loaded = getCachedCustomGlb(glbId);
+    const rigKind: CharacterRigKind = loaded
+      ? classifyRig(loaded.scene).kind
+      : (fallbackRigKind ?? 'humanoid');
+    const ownByKey = new Map<string, ClipTrackSource>();
+    if (loaded) {
+      for (const clip of loaded.animations) {
+        const key = clip.name.trim().toLowerCase();
+        if (key) ownByKey.set(key, clip);
+      }
+    }
+    const targetNodes = loaded ? collectSkeletonNodeNames(loaded.scene) : new Set<string>();
+    const isAllowed = (clipName: string): boolean => {
+      const key = clipName.trim().toLowerCase();
+      const clip = ownByKey.get(key) ?? sharedClipByKey.get(key);
+      if (!clip) return rigKind === 'humanoid'; // built-in library names are humanoid-only
+      if (!loaded) return classifyClipSkeleton(clip) !== 'humanoid';
+      return isClipCompatibleWithSkeleton(targetNodes, clip, rigKind);
+    };
+    const gate = { rigKind, isAllowed };
+    profileGateCache.set(glbId, gate);
+    return gate;
+  };
+  const sanitizedProfileCache = new Map<string, CharacterProfile | null>();
+  const getExportProfile = (glbId: string): CharacterProfile | null => {
+    if (sanitizedProfileCache.has(glbId)) return sanitizedProfileCache.get(glbId) ?? null;
+    const raw = getCharacterProfile(glbId);
+    if (!raw) {
+      sanitizedProfileCache.set(glbId, null);
+      return null;
+    }
+    const gate = getProfileGate(glbId, raw.rigKind);
+    const clean = sanitizeProfileForRig(raw, gate.rigKind, gate.isAllowed);
+    sanitizedProfileCache.set(glbId, clean);
+    return clean;
+  };
+
   const assetMap = new Map<string, RuntimeAssetReference>();
   const exportedPlacements: RuntimePlacementRecord[] = filteredPlacements.map((p) => {
     const assetKey = computeAssetKey(p);
@@ -319,6 +406,22 @@ export async function exportGenericRuntimePackage(
         assetType: p.preset?.type ?? (source === 'builtin-template' || source === 'custom-glb' ? 'glb' : 'tree'),
         usageCount: 1,
         ...(p.preset?.customGlbId ? { customGlbId: p.preset.customGlbId } : {}),
+        ...(p.preset?.customGlbId
+          ? (() => {
+              const prof = getExportProfile(p.preset.customGlbId);
+              return prof
+                ? {
+                    characterProfile: {
+                      role: prof.role,
+                      colliderRadius: prof.colliderRadius,
+                      colliderHeight: prof.colliderHeight,
+                      ...(prof.defaultClipName ? { defaultClipName: prof.defaultClipName } : {}),
+                      clipMap: { ...prof.clipMap },
+                    },
+                  }
+                : {};
+            })()
+          : {}),
         ...(p.preset ? { preset: JSON.parse(JSON.stringify(p.preset)) as AssetPreset } : {}),
       });
     }

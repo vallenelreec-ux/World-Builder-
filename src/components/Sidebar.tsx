@@ -234,6 +234,8 @@ interface SidebarProps {
   onChangeGlbCrossfade?: (sec: number) => void;
   onSeekGlbTime?: (timeSec: number) => void;
   onPlayGlbExternalClip?: (clip: import('three').AnimationClip) => void;
+  onUpdateGlbColliderPreview?: (visible: boolean, radius: number, height: number) => void;
+  onPlaceCharacterInWorld?: (glbId: string) => void;
   onSaveGlbToLibrary: (placeOnIsland: boolean) => void;
   islandRoads: IslandRoad[];
   islandBarriers: IslandBarrier[];
@@ -1133,6 +1135,8 @@ export const Sidebar: React.FC<SidebarProps> = (props) => {
           onChangeCrossfade={props.onChangeGlbCrossfade ?? (() => {})}
           onSeekTime={props.onSeekGlbTime ?? (() => {})}
           onPlayExternalClip={props.onPlayGlbExternalClip ?? (() => {})}
+          onUpdateColliderPreview={props.onUpdateGlbColliderPreview ?? (() => {})}
+          onPlaceInWorld={props.onPlaceCharacterInWorld ?? (() => {})}
           onSaveToLibrary={() => props.onSaveGlbToLibrary(false)}
         />
       ) : effectiveTab === 'glb' ? (

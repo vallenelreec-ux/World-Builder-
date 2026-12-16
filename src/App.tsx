@@ -79,6 +79,7 @@ import {
   listCachedCustomGlbs,
   updateCustomGlbMeta,
 } from './core/CustomGlbStorage';
+import { hydrateAnimationStock } from './characters/animationStockStorage';
 import {
   DEFAULT_GROUND_TEXTURE_SETTINGS,
   DEFAULT_ISLAND_OPTIMIZATION,
@@ -507,6 +508,7 @@ export default function App() {
     }
 
     let cancelled = false;
+    void hydrateAnimationStock();
     hydrateCustomGlbs().then((list) => {
       if (cancelled) return;
       setCustomGlbs(list);
@@ -3367,7 +3369,7 @@ export default function App() {
     setActiveGlbId(id);
     setGlbScale(found.defaultScale);
     setGlbClipIndex(0);
-    setActiveTab('glb');
+    setActiveTab((prev) => (prev === 'characters' ? 'characters' : 'glb'));
     controllerRef.current?.enterGlbViewerMode(id, {
       scale: found.defaultScale,
       clipIndex: 0,
@@ -5021,6 +5023,17 @@ export default function App() {
         onPlayGlbExternalClip={(clip) => {
           setGlbAnimPlaying(true);
           controllerRef.current?.playGlbExternalClip(clip, true);
+        }}
+        onUpdateGlbColliderPreview={(visible, radius, height) =>
+          controllerRef.current?.setGlbColliderPreview(visible, radius, height)
+        }
+        onPlaceCharacterInWorld={(glbId) => {
+          setWorldObjectActiveTemplateId(glbId);
+          handleSetWorldObjectMode('place');
+          setWorldInspectorSection('objects');
+          handleChangeTab('world');
+          updateEditorLayout({ leftDockOpen: true, leftDockView: 'tools' });
+          showToast('Click terrain to place character');
         }}
         onSaveGlbToLibrary={handleSaveGlbToLibrary}
         islandRoads={islandRoads}

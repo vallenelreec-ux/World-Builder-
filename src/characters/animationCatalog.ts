@@ -14,19 +14,20 @@ export interface CategorizedAnimationClip {
 }
 
 const LOCOMOTION_RE =
-  /(idle|stand|walk|run|sprint|jog|trot|gallop|jump|fall|land|swim|fly|glide|climb|crouch|sneak|strafe|turn|dash|dodge|roll)/i;
+  /(idle|stand|walk|run|sprint|jog|trot|gallop|jump|fall|land|swim|fly|glide|climb|crouch|sneak|strafe|turn|dash|dodge|roll|slide|push|tread)/i;
 const COMBAT_RE =
-  /(attack|atk|slash|swing|strike|stab|punch|kick|bite|claw|shoot|aim|fire|reload|block|parry|guard|shield|combo)/i;
+  /(attack|atk|slash|swing|strike|stab|punch|kick|bite|claw|shoot|aim|fire|reload|block|parry|guard|shield|combo|bash|throw|hook|sword|pistol)/i;
 const MAGIC_RE = /(spell|cast|magic|channel|summon|heal|buff|aura|beam|projectile|wand|staff)/i;
-const REACTION_RE = /(hit|hurt|damage|flinch|stagger|stun|knock|die|death|dead|ko|defeat|revive)/i;
-const EMOTE_RE = /(emote|dance|wave|cheer|clap|sit|sleep|eat|drink|roar|howl|taunt|talk|bow)/i;
+const REACTION_RE = /(hit|hurt|damage|flinch|stagger|stun|knock|die|death|dead|ko|defeat|revive|get up)/i;
+const EMOTE_RE =
+  /(emote|dance|wave|cheer|clap|sit|sleep|eat|drink|roar|howl|taunt|talk|bow|stand up|driving|ride|phone|folded|rail|open|fix|harvest|plant|watering|chop|holding|lantern|torch|agree|shake|interact|pick up)/i;
 
 export function categorizeAnimationName(name: string): Exclude<AnimationCategory, 'all'> {
   if (MAGIC_RE.test(name)) return 'magic';
   if (COMBAT_RE.test(name)) return 'combat';
   if (REACTION_RE.test(name)) return 'reaction';
-  if (LOCOMOTION_RE.test(name)) return 'locomotion';
   if (EMOTE_RE.test(name)) return 'emote';
+  if (LOCOMOTION_RE.test(name)) return 'locomotion';
   return 'other';
 }
 
